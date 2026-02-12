@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiniMax AI Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Outfit:wght@300;400;600&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f1115;
+            --card-bg: rgba(30, 34, 45, 0.6);
+            --input-bg: rgba(0, 0, 0, 0.3);
+
+            --tts-accent: #00d2ff;
+            --tts-gradient: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%);
+
+            --music-accent: #ff00d2;
+            --music-gradient: linear-gradient(135deg, #ff00d2 0%, #d53a7b 100%);
+
+            --active-accent: var(--tts-accent);
+            /* Dynamic based on active tab */
+            --active-gradient: var(--tts-gradient);
+
+            --text-main: #ffffff;
+            --text-secondary: #a0a0a0;
+            --border-color: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            outline: none;
+        }
+
+        body {
+            font-family: 'Outfit', 'Noto Sans TC', sans-serif;
+            background-color: var(--bg-color);
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(58, 123, 213, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(213, 58, 123, 0.1) 0%, transparent 40%);
+            color: var(--text-main);
+            height: 100vh;
+            /* display: flex; center is bad for full screen app feel with sidebar */
+            padding: 20px;
+            overflow: hidden;
+            /* App-like feel */
+        }
+
+        /* Different bg hints for tabs, mapped via JS class on body ?? Or just generic dark */
+
+        .app-container {
+            width: 100%;
+            height: 100%;
+            max-width: 1600px;
+            margin: 0 auto;
+            background: var(--card-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-radius: 24px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: 260px 1fr;
+            /* Wider sidebar */
+        }
+
+        @media (max-width: 1000px) {
+            .app-container {
+                grid-template-columns: 80px 1fr;
+            }
+
+            .sidebar-title,
+            .api-label {
+                display: none;
+            }
+
+            .api-key-container {
+                display: none;
+                /* Hide API input on small sidebar? Or make it icon only popup? simpler to hide for now or move to verify step */
+            }
+        }
+
+        @media (max-width: 700px) {
+            .app-container {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto 1fr;
+            }
+
+            .sidebar {
+                flex-direction: row;
+                border-right: none;
+                border-bottom: 1px solid var(--border-color);
+                padding: 10px;
+                justify-content: space-around;
+            }
+        }
+
+        /* --- Sidebar --- */
+        .sidebar {
+            background: rgba(0, 0, 0, 0.4);
+            border-right: 1px solid var(--border-color);
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .sidebar-header {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .sidebar-title {
+            font-size: 20px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff 0%, #ccc 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+            display: block;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            cursor: pointer;
+            padding: 12px 16px;
+            border-radius: 12px;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-main);
+        }
+
+        .nav-item.active {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+        }
+
+        /* TTS Active Color */
+        .nav-item[data-tab="tts"].active {
+            border-left: 3px solid var(--tts-accent);
+            background: linear-gradient(90deg, rgba(0, 210, 255, 0.1) 0%, transparent 100%);
+        }
+
+        /* Music Active Color */
+        .nav-item[data-tab="music"].active {
+            border-left: 3px solid var(--music-accent);
+            background: linear-gradient(90deg, rgba(255, 0, 210, 0.1) 0%, transparent 100%);
+        }
+
+        .nav-item svg {
+            width: 24px;
+            height: 24px;
+            fill: currentColor;
+            flex-shrink: 0;
+        }
+
+        .spacer {
+            flex-grow: 1;
+        }
+
+        .api-section {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        .api-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            display: block;
+        }
+
+        .api-key-input {
+            width: 100%;
+            padding: 8px 10px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: var(--text-secondary);
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .api-key-input:focus {
+            border-color: #fff;
+        }
+
+        /* --- Main Content Area --- */
+        .viewport {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .view-step {
+            width: 100%;
+            height: 100%;
+            display: none;
+            grid-template-columns: 1fr 350px;
+            /* Internal grid for View */
+            animation: fadeIn 0.3s ease;
+        }
+
+        .view-step.active-view {
+            display: grid;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @media (max-width: 900px) {
+            .view-step {
+                grid-template-columns: 1fr;
+                overflow-y: auto;
+                /* Allow scroll on stacked layout */
+            }
+
+            .view-main-panel {
+                min-height: auto;
+            }
+
+            .view-settings-panel {
+                border-left: none;
+                border-top: 1px solid var(--border-color);
+                overflow-y: visible;
+            }
+        }
+
+        /* Inner View Layout */
+        .view-main-panel {
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        .scroll-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .fixed-bottom-panel {
+            flex-shrink: 0;
+            padding: 20px 40px;
+            background: rgba(0, 0, 0, 0.2);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .view-header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            background: var(--active-gradient);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+        }
+
+        .view-settings-panel {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 30px;
+            border-left: 1px solid var(--border-color);
+            overflow-y: auto;
+            height: 100%;
+        }
+
+        /* Common Components */
+        .input-group label,
+        .setting-item label {
+            display: block;
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 15px;
+            font-weight: 500;
+        }
+
+        textarea {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px;
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 16px;
+            resize: none;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        textarea:focus {
+            border-color: var(--active-accent);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+        }
+
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .section-title::before {
+            content: '';
+            display: block;
+            width: 4px;
+            height: 18px;
+            background: var(--active-accent);
+            border-radius: 2px;
+        }
+
+        select,
+        input[type="range"] {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            border-radius: 8px;
+            padding: 10px;
+        }
+
+        /* Sliders */
+        .range-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 4px;
+            padding: 0;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--active-accent);
+            cursor: pointer;
+        }
+
+        /* Buttons etc */
+        .generate-btn {
+            width: 100%;
+            padding: 16px;
+            background: var(--active-gradient);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .generate-btn:hover {
+            transform: translateY(-2px);
+            opacity: 0.9;
+        }
+
+        .generate-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Tool Chips */
+        .helper-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .tag-btn,
+        .tool-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .tag-btn:hover,
+        .tool-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+        }
+
+        .spinner {
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .audio-player-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            display: none;
+        }
+
+        audio {
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .status-message {
+            margin-top: 15px;
+            font-size: 14px;
+            text-align: center;
+        }
+
+        .error {
+            color: #ff6b6b;
+        }
+
+        .success {
+            color: #51cf66;
+        }
+
+        .setting-item {
+            margin-bottom: 24px;
+        }
+
+        .step-title {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        /* Scrollbar Hiding */
+        .view-settings-panel {
+            -ms-overflow-style: none;
+            /* IE and Edge */
+            scrollbar-width: none;
+            /* Firefox */
+        }
+
+        .view-settings-panel::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Collapsible Sections */
+        .collapsible-header {
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            user-select: none;
+        }
+
+        .collapsible-header:hover {
+            opacity: 0.8;
+        }
+
+        .chevron {
+            transition: transform 0.3s;
+            width: 16px;
+            height: 16px;
+            fill: var(--text-secondary);
+            margin-left: auto;
+        }
+
+        .collapsible-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+            opacity: 0;
+        }
+
+        .collapsible-content.open {
+            max-height: 1000px;
+            /* Sufficient height */
+            opacity: 1;
+            transition: max-height 0.5s ease-in, opacity 0.3s ease-in;
+        }
+
+        .collapsible-header.active .chevron {
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="app-container">
+
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">MiniMax Studio</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">AI Creative Suite</div>
+            </div>
+
+            <div class="nav-item active" data-tab="tts" onclick="switchTab('tts')">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8-8 8zm-2-5.5l6-4.5-6-4.5v9z" />
+                </svg>
+                <span>語音合成 (TTS)</span>
+            </div>
+
+            <div class="nav-item" data-tab="music" onclick="switchTab('music')">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 3v9.28c-.47-.17-.97-.28-1.5-.28C8.01 12 6 14.01 6 16.5S8.01 21 10.5 21c2.31 0 4.2-1.75 4.45-4H15V6h4V3h-7z" />
+                </svg>
+                <span>音樂生成 (Music)</span>
+            </div>
+
+            <div class="spacer"></div>
+
+            <div class="api-section">
+                <label class="api-label">Global API Key</label>
+                <input type="password" id="global-api-key" class="api-key-input" placeholder="sk-..." value="">
+            </div>
+        </div>
+
+        <!-- Viewport -->
+        <div class="viewport">
+
+            <!-- TTS View -->
+            <div id="view-tts" class="view-step active-view">
+                <div class="view-main-panel">
+                    <div class="scroll-content">
+                        <div class="view-header">
+                            <h1>語音合成 TTS</h1>
+                            <p style="color: var(--text-secondary); font-size: 14px;">打造專屬的 AI 語音體驗</p>
+                        </div>
+
+                        <div class="input-group" style="flex-grow: 1;">
+                            <div
+                                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <label style="margin-bottom: 0;">請輸入文字</label>
+                                <span id="tts-char-count" style="font-size: 12px; color: var(--text-secondary);">0 /
+                                    10000</span>
+                            </div>
+
+                            <div class="helper-tags" style="display: flex; gap: 10px; margin-bottom: 10px;">
+                                <button class="tool-btn" onclick="ttsInsertText('<#1.0#>')">插入停頓 (1s)</button>
+                                <select id="tts-interjection" class="tool-btn"
+                                    style="width: auto; padding: 4px 10px; font-size: 12px; height: auto;" disabled>
+                                    <option value="">插入語氣詞 (僅限 2.8 模型)...</option>
+                                    <option value="(laughs)">Laughs (大笑)</option>
+                                    <option value="(chuckle)">Chuckle (輕笑)</option>
+                                    <option value="(coughs)">Coughs (咳嗽)</option>
+                                    <option value="(clear-throat)">Clear Throat (清喉嚨)</option>
+                                    <option value="(sighs)">Sighs (嘆氣)</option>
+                                    <!-- ... truncated list for brevity, but can add all if needed ... -->
+                                </select>
+                            </div>
+
+                            <textarea id="tts-input" style="height: 300px;"
+                                placeholder="輸入文字...">微風掠過舊城牆，燈影搖曳夢未央。歲月無聲編故事，星辰仍照此心光。</textarea>
+                        </div>
+                    </div>
+
+                    <div class="fixed-bottom-panel">
+                        <div id="tts-result" class="audio-player-container">
+                            <label
+                                style="color: var(--tts-accent); font-weight: 600; margin-bottom: 10px; display: block;">生成結果</label>
+                            <p id="tts-info"
+                                style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
+                            </p>
+                            <audio id="tts-player" controls></audio>
+                            <a id="tts-download" href="#"
+                                style="display: block; text-align: center; margin-top: 10px; color: var(--tts-accent); font-size: 13px;">下載</a>
+                        </div>
+                        <div class="status-message" id="tts-status"></div>
+                    </div>
+                </div>
+
+                <div class="view-settings-panel">
+                    <div class="section-title">語音設定</div>
+                    <div class="setting-item">
+                        <label class="input-group label">模型</label>
+                        <select id="tts-model">
+                            <option value="speech-01-turbo">Speech-01-Turbo (快速)</option>
+                            <option value="speech-01-hd">Speech-01-HD (高品質)</option>
+                            <option value="speech-02-turbo">Speech-02-Turbo (新一代快速)</option>
+                            <option value="speech-02-hd">Speech-02-HD (新一代高品質)</option>
+                            <option value="speech-2.6-turbo">Speech-2.6-Turbo (更自然)</option>
+                            <option value="speech-2.6-hd">Speech-2.6-HD (極致擬真)</option>
+                            <option value="speech-2.8-turbo">Speech-2.8-Turbo (最新快速)</option>
+                            <option value="speech-2.8-hd" selected>Speech-2.8-HD (最新高品質)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">聲音角色 (Voice)</label>
+                        <select id="tts-voice">
+                            <optgroup label="澳門科學館 (Macao Science Center)">
+                                <option value="moss_audio_81ee9f4c-d59d-11f0-800d-c27e4a692e29">星宇</option>
+                                <option value="moss_audio_ed21d3f2-fe6f-11f0-9f53-4225ad45515c">小月</option>
+                                <option value="moss_audio_7275c828-2fc8-11f0-a74a-9212439026d6">館長</option>
+                                <option value="moss_audio_99d5347b-15b7-11f0-adac-f2ad7e825af4">Yan</option>
+                            </optgroup>
+                            <optgroup label="Cantonese (粵語)">
+                                <option value="Cantonese_ProfessionalHost（F)">Professional Host F (專業女主持)</option>
+                                <option value="Cantonese_GentleLady">Gentle Lady (溫柔女士)</option>
+                                <option value="Cantonese_ProfessionalHost（M)">Professional Host M (專業男主持)</option>
+                                <option value="Cantonese_PlayfulMan">Playful Man (俏皮男聲)</option>
+                                <option value="Cantonese_CuteGirl" selected>Cute Girl (可愛女聲)</option>
+                                <option value="Cantonese_KindWoman">Kind Woman (親切女士)</option>
+                                <option value="Cantonese_Narrator">Narrator (旁白)</option>
+                                <option value="Cantonese_WiselProfessor">Wise Professor (智慧教授)</option>
+                                <option value="Cantonese_IndifferentStaff">Indifferent Staff (冷漠員工)</option>
+                            </optgroup>
+                            <optgroup label="Chinese (中文)">
+                                <option value="Wise_Woman">Wise Woman (智慧女性)</option>
+                                <option value="Deep_Voice_Man">Deep Voice Man (深沉男聲)</option>
+                                <option value="Inspirational_girl">Inspirational Girl (勵志女孩)</option>
+                                <option value="Chinese (Mandarin)_Lyrical_Voice">Mandarin Lyrical Voice (抒情女聲)</option>
+                                <option value="Chinese (Mandarin)_HK_Flight_Attendant">HK Flight Attendant (香港空姐)
+                                </option>
+                                <option value="moss_audio_ce44fc67-7ce3-11f0-8de5-96e35d26fb85">Moss Audio 1 (男聲)
+                                </option>
+                                <option value="moss_audio_aaa1346a-7ce7-11f0-8e61-2e6e3c7ee85d">Moss Audio 2 (女聲)
+                                </option>
+                            </optgroup>
+                            <optgroup label="English (英文)">
+                                <option value="English_Graceful_Lady">Graceful Lady (優雅女士)</option>
+                                <option value="English_Insightful_Speaker">Insightful Speaker (有見地的講者)</option>
+                                <option value="English_radiant_girl">Radiant Girl (陽光女孩)</option>
+                                <option value="English_Persuasive_Man">Persuasive Man (有說服力的男聲)</option>
+                                <option value="English_Lucky_Robot">Lucky Robot (幸運機器人)</option>
+                                <option value="Friendly_Person">Friendly Person (友善)</option>
+                                <option value="Calm_Woman">Calm Woman (冷靜女性)</option>
+                                <option value="Casual_Guy">Casual Guy (隨性男聲)</option>
+                                <option value="Paticent_Man">Patient Man (耐心男聲)</option>
+                            </optgroup>
+                            <optgroup label="Portuguese (葡萄牙文)">
+                                <option value="Wise_Woman">Wise Woman (智慧女性)</option>
+                                <option value="Deep_Voice_Man">Deep Voice Man (深沉男聲)</option>
+                                <option value="Friendly_Person">Friendly Person (友善)</option>
+                                <option value="Inspirational_girl">Inspirational Girl (勵志女孩)</option>
+                                <option value="Calm_Woman">Calm Woman (冷靜女性)</option>
+                                <option value="Casual_Guy">Casual Guy (隨性男聲)</option>
+                                <option value="Patient_Man">Patient Man (耐心男聲)</option>
+                            </optgroup>
+                            <optgroup label="Others (其他)">
+                                <option value="Abbess">Abbess (修女)</option>
+                                <option value="Sweet_Girl_2">Sweet Girl 2</option>
+                                <option value="Exuberant_Girl">Exuberant Girl</option>
+                            </optgroup>
+                            <option value="custom">自訂 (手動輸入...)</option>
+                        </select>
+                        <input type="text" id="tts-custom-voice" placeholder="請輸入 Voice ID..."
+                            style="display:none; margin-top:10px; width: 100%; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 10px; outline: none;">
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">語速 (Speed)</label>
+                        <div class="range-container">
+                            <input type="range" id="tts-speed" min="0.5" max="2.0" step="0.1" value="1.0">
+                            <span class="range-value" id="tts-speed-val">1.0</span>
+                        </div>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">音量 (Volume)</label>
+                        <div class="range-container">
+                            <input type="range" id="tts-vol" min="0.1" max="10.0" step="0.1" value="1.0">
+                            <span class="range-value" id="tts-vol-val">1.0</span>
+                        </div>
+                    </div>
+
+                    <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 30px 0;">
+
+                    <!-- Collapsible High Level Adjustment -->
+                    <div class="section-title collapsible-header" onclick="toggleSection('advanced-settings')">
+                        <div>高階調整 <span class="badge"
+                                style="background: rgba(255, 255, 255, 0.1); padding: 2px 6px; border-radius: 4px; font-size: 10px; margin-left: 5px; vertical-align: middle; color: var(--accent-color);">PRO</span>
+                        </div>
+                        <svg class="chevron" viewBox="0 0 24 24">
+                            <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
+                        </svg>
+                    </div>
+
+                    <div id="advanced-settings" class="collapsible-content">
+                        <div class="setting-item">
+                            <label class="input-group label">語言優化 (Language Boost)</label>
+                            <select id="tts-language-boost">
+                                <option value="auto">Auto (自動)</option>
+                                <option value="Chinese">Chinese (中文)</option>
+                                <option value="Chinese,Yue" selected>Chinese, Yue (粵語)</option>
+                                <option value="English">English (英文)</option>
+                                <option value="Arabic">Arabic (阿拉伯文)</option>
+                                <option value="Portuguese">Portuguese (葡萄牙文)</option>
+                                <option value="Russian">Russian (俄文)</option>
+                                <option value="Spanish">Spanish (西班牙文)</option>
+                                <option value="French">French (法文)</option>
+                                <option value="German">German (德文)</option>
+                                <option value="Turkish">Turkish (土耳其文)</option>
+                                <option value="Dutch">Dutch (荷蘭文)</option>
+                                <option value="Ukrainian">Ukrainian (烏克蘭文)</option>
+                                <option value="Vietnamese">Vietnamese (越南文)</option>
+                                <option value="Indonesian">Indonesian (印尼文)</option>
+                                <option value="Japanese">Japanese (日文)</option>
+                                <option value="Italian">Italian (義大利文)</option>
+                                <option value="Korean">Korean (韓文)</option>
+                                <option value="Thai">Thai (泰文)</option>
+                                <option value="Polish">Polish (波蘭文)</option>
+                                <option value="Romanian">Romanian (羅馬尼亞文)</option>
+                                <option value="Greek">Greek (希臘文)</option>
+                                <option value="Czech">Czech (捷克文)</option>
+                                <option value="Finnish">Finnish (芬蘭文)</option>
+                                <option value="Hindi">Hindi (印地文)</option>
+                                <option value="Bulgarian">Bulgarian (保加利亞文)</option>
+                                <option value="Danish">Danish (丹麥文)</option>
+                                <option value="Hebrew">Hebrew (希伯來文)</option>
+                                <option value="Malay">Malay (馬來文)</option>
+                                <option value="Persian">Persian (波斯文)</option>
+                                <option value="Slovak">Slovak (斯洛伐克文)</option>
+                                <option value="Swedish">Swedish (瑞典文)</option>
+                                <option value="Croatian">Croatian (克羅埃西亞文)</option>
+                                <option value="Filipino">Filipino (菲律賓文)</option>
+                                <option value="Hungarian">Hungarian (匈牙利文)</option>
+                                <option value="Norwegian">Norwegian (挪威文)</option>
+                                <option value="Slovenian">Slovenian (斯洛維尼亞文)</option>
+                                <option value="Catalan">Catalan (加泰隆尼亞文)</option>
+                                <option value="Nynorsk">Nynorsk (新挪威文)</option>
+                                <option value="Tamil">Tamil (泰米爾文)</option>
+                                <option value="Afrikaans">Afrikaans (南非荷蘭文)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-item">
+                            <label class="input-group label">情感激發 (Emotion)</label>
+                            <select id="tts-emotion">
+                                <option value="">Default (自動/預設)</option>
+                                <option value="happy">Happy (開心)</option>
+                                <option value="sad">Sad (悲傷)</option>
+                                <option value="angry">Angry (生氣)</option>
+                                <option value="fearful">Fearful (害怕)</option>
+                                <option value="disgusted">Disgusted (厭惡)</option>
+                                <option value="surprised">Surprised (驚訝)</option>
+                                <option value="calm">Calm (平靜)</option>
+                                <option value="fluent">Fluent (流暢 - 2.6+ only)</option>
+                                <option value="whisper">Whisper (耳語 - 2.6+ only)</option>
+                            </select>
+                            <div style="font-size: 11px; color: var(--text-secondary); margin-top: 5px;">* 部分情感僅支援特定模型
+                            </div>
+                        </div>
+
+                        <div class="setting-item">
+                            <label class="input-group label">音效 (Sound Effects)</label>
+                            <select id="tts-sound-effects">
+                                <option value="">None (無)</option>
+                                <option value="spacious_echo">Spacious Echo (寬廣回音)</option>
+                                <option value="auditorium_echo">Auditorium Echo (禮堂廣播)</option>
+                                <option value="lofi_telephone">Lo-Fi Telephone (電話失真)</option>
+                                <option value="robotic">Robotic (機械音)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-item">
+                            <label class="input-group label">音頻格式 (Format)</label>
+                            <select id="tts-format">
+                                <option value="mp3" selected>MP3</option>
+                                <option value="wav">WAV (高品質)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Collapsible Voice Modify -->
+                    <div class="section-title collapsible-header" onclick="toggleSection('voice-modify')">
+                        <div>聲音改造</div>
+                        <svg class="chevron" viewBox="0 0 24 24">
+                            <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
+                        </svg>
+                    </div>
+
+                    <div id="voice-modify" class="collapsible-content">
+                        <div class="setting-item">
+                            <label class="input-group label">改造音色 (Timbre) - Nasal/Crisp</label>
+                            <div class="range-container">
+                                <input type="range" id="tts-timbre" min="-100" max="100" step="1" value="0">
+                                <span class="range-value" id="tts-timbre-val">0</span>
+                            </div>
+                        </div>
+
+                        <div class="setting-item">
+                            <label class="input-group label">改造音調 (Pitch) - Deepen/Brighten</label>
+                            <div class="range-container">
+                                <input type="range" id="tts-voice-modify-pitch" min="-100" max="100" step="1" value="0">
+                                <span class="range-value" id="tts-voice-modify-pitch-val">0</span>
+                            </div>
+                        </div>
+
+                        <div class="setting-item">
+                            <label class="input-group label">改造強度 (Intensity) - Stronger/Softer</label>
+                            <div class="range-container">
+                                <input type="range" id="tts-intensity" min="-100" max="100" step="1" value="0">
+                                <span class="range-value" id="tts-intensity-val">0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button id="tts-btn" class="generate-btn">
+                        <span class="spinner" id="tts-spinner"></span>
+                        <span id="tts-btn-text">立即生成語音</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Music View -->
+            <div id="view-music" class="view-step">
+                <div class="view-main-panel">
+                    <div class="scroll-content">
+                        <div class="view-header">
+                            <h1>音樂生成 Music</h1>
+                            <p style="color: var(--text-secondary); font-size: 14px;">輸入歌詞與描述， AI 為你譜寫樂章</p>
+                        </div>
+
+                        <div class="input-group">
+                            <label>音樂描述 (Prompt)</label>
+                            <textarea id="music-prompt" style="height: 80px;"
+                                placeholder="描述音樂風格、情緒、場景 (例如：Pop, melancholic, perfect for a rainy night)...">Indie folk, melancholic, introspective, longing, solitary walk, coffee shop</textarea>
+                        </div>
+
+                        <div class="input-group" style="flex-grow: 1;">
+                            <label>歌詞 (Lyrics)</label>
+                            <div class="helper-tags">
+                                <button class="tag-btn" onclick="musicInsertTag('[Intro]')">[Intro]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Verse]')">[Verse]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Chorus]')">[Chorus]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Bridge]')">[Bridge]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Outro]')">[Outro]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Inst]')">[Inst]</button>
+                            </div>
+                            <textarea id="music-lyrics" style="height: 250px;" placeholder="輸入歌詞...">[verse]
+Streetlights flicker, the night breeze sighs
+Shadows stretch as I walk alone
+An old coat wraps my silent sorrow
+Wandering, longing, where should I go
+[chorus]
+Pushing the wooden door, the aroma spreads
+In a familiar corner, a stranger gazes</textarea>
+                        </div>
+                    </div>
+
+                    <div class="fixed-bottom-panel">
+                        <div id="music-result" class="audio-player-container">
+                            <label
+                                style="color: var(--music-accent); font-weight: 600; margin-bottom: 10px; display: block;">生成結果</label>
+                            <p id="music-info" style="font-size: 12px; color: var(--text-secondary);"></p>
+                            <audio id="music-player" controls></audio>
+                            <a id="music-download" href="#"
+                                style="display: block; text-align: center; margin-top: 10px; color: var(--music-accent); font-size: 13px;">下載</a>
+                        </div>
+                        <div class="status-message" id="music-status"></div>
+                    </div>
+                </div>
+
+                <div class="view-settings-panel">
+                    <div class="section-title">音樂設定</div>
+                    <div class="setting-item">
+                        <label class="input-group label">模型</label>
+                        <select id="music-model">
+                            <option value="music-2.5" selected>Music-2.5</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">取樣率 (Sample Rate)</label>
+                        <select id="music-sample-rate">
+                            <option value="44100" selected>44100 Hz</option>
+                            <option value="32000">32000 Hz</option>
+                            <option value="24000">24000 Hz</option>
+                            <option value="16000">16000 Hz</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">位元率 (Bitrate)</label>
+                        <select id="music-bitrate">
+                            <option value="256000" selected>256 kbps (高音質)</option>
+                            <option value="128000">128 kbps (標準)</option>
+                            <option value="64000">64 kbps (低流量)</option>
+                            <option value="32000">32 kbps (最低)</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">格式</label>
+                        <select id="music-format">
+                            <option value="mp3" selected>MP3</option>
+                            <option value="wav">WAV</option>
+                        </select>
+                    </div>
+
+                    <button id="music-btn" class="generate-btn">
+                        <span class="spinner" id="music-spinner"></span>
+                        <span id="music-btn-text">立即生成音樂</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- Shared Utils ---
+        function switchTab(tabName) {
+            // nav items
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.nav-item[data-tab="${tabName}"]`).classList.add('active');
+
+            // views
+            document.querySelectorAll('.view-step').forEach(el => el.classList.remove('active-view'));
+            document.getElementById(`view-${tabName}`).classList.add('active-view');
+
+            // update css vars
+            const root = document.documentElement;
+            if (tabName === 'tts') {
+                root.style.setProperty('--active-accent', 'var(--tts-accent)');
+                root.style.setProperty('--active-gradient', 'var(--tts-gradient)');
+            } else {
+                root.style.setProperty('--active-accent', 'var(--music-accent)');
+                root.style.setProperty('--active-gradient', 'var(--music-gradient)');
+            }
+        }
+
+        function toggleSection(id) {
+            const content = document.getElementById(id);
+            const header = content.previousElementSibling; // The header is immediately before content
+
+            content.classList.toggle('open');
+            header.classList.toggle('active');
+        }
+
+        function hexToUint8Array(hexString) {
+            if (hexString.length % 2 !== 0) {
+                console.error('Invalid hex string');
+                return new Uint8Array(0);
+            }
+            const bytes = new Uint8Array(hexString.length / 2);
+            for (let i = 0; i < hexString.length; i += 2) {
+                bytes[i / 2] = parseInt(hexString.substr(i, 2), 16);
+            }
+            return bytes;
+        }
+
+        // --- TTS Logic ---
+        const ttsBtn = document.getElementById('tts-btn');
+        const ttsSpinner = document.getElementById('tts-spinner');
+        const ttsBtnText = document.getElementById('tts-btn-text');
+        const ttsStatus = document.getElementById('tts-status');
+        const ttsResult = document.getElementById('tts-result');
+        const ttsPlayer = document.getElementById('tts-player');
+        const ttsInfo = document.getElementById('tts-info');
+        const ttsDownload = document.getElementById('tts-download');
+
+        const ttsVoiceSelect = document.getElementById('tts-voice');
+        const ttsCustomVoice = document.getElementById('tts-custom-voice');
+        const ttsTextInput = document.getElementById('tts-input');
+        const ttsCharCount = document.getElementById('tts-char-count');
+        const ttsInterjection = document.getElementById('tts-interjection');
+        const ttsModelSelect = document.getElementById('tts-model');
+
+        // Toggle Custom Voice
+        ttsVoiceSelect.addEventListener('change', () => {
+            ttsCustomVoice.style.display = (ttsVoiceSelect.value === 'custom') ? 'block' : 'none';
+        });
+
+        // Sync Sliders (removed displays to save space in implementation plan, but can add back if needed or just use logic)
+        // Since I removed the span displays in the HTML above to simplify, I will just take values directly.
+
+        // Char Count
+        ttsTextInput.addEventListener('input', () => {
+            const len = ttsTextInput.value.length;
+            ttsCharCount.textContent = `${len} / 10000`;
+            ttsCharCount.style.color = len > 10000 ? '#ff6b6b' : 'var(--text-secondary)';
+        });
+
+        // Sync New Sliders
+        ['tts-timbre', 'tts-voice-modify-pitch', 'tts-intensity', 'tts-speed', 'tts-vol'].forEach(id => {
+            const el = document.getElementById(id);
+            const valEl = document.getElementById(id + '-val'); // Ensure -val spans exist if used, or just trust simple logic
+            if (el && valEl) {
+                el.addEventListener('input', () => { valEl.textContent = el.value; });
+                // Init value
+                valEl.textContent = el.value;
+            }
+        });
+
+        // Interjection Helper
+        function ttsInsertText(text) {
+            const start = ttsTextInput.selectionStart;
+            const end = ttsTextInput.selectionEnd;
+            const val = ttsTextInput.value;
+            ttsTextInput.value = val.substring(0, start) + text + val.substring(end);
+            ttsTextInput.selectionStart = ttsTextInput.selectionEnd = start + text.length;
+            ttsTextInput.focus();
+            ttsTextInput.dispatchEvent(new Event('input'));
+        }
+
+        ttsInterjection.addEventListener('change', () => {
+            if (ttsInterjection.value) {
+                ttsInsertText(ttsInterjection.value);
+                ttsInterjection.value = "";
+            }
+        });
+
+        ttsModelSelect.addEventListener('change', () => {
+            const is28 = ttsModelSelect.value.includes('2.8');
+            ttsInterjection.disabled = !is28;
+        });
+
+        // TTS Generator
+        ttsBtn.addEventListener('click', async () => {
+            const apiKey = document.getElementById('global-api-key').value;
+            if (!apiKey) { alert('請輸入 Global API Key'); return; }
+
+            let voiceId = ttsVoiceSelect.value;
+            if (voiceId === 'custom') voiceId = ttsCustomVoice.value.trim();
+            if (!voiceId) { alert('請輸入 Voice ID'); return; }
+
+            const text = ttsTextInput.value;
+            if (!text) { alert('請輸入文字'); return; }
+
+            ttsBtn.disabled = true;
+            ttsSpinner.style.display = 'inline-block';
+            ttsBtnText.textContent = '生成中...';
+            ttsResult.style.display = 'none';
+
+            ttsStatus.textContent = '正在生成語音...';
+            ttsStatus.className = 'status-message';
+            ttsStatus.style.transition = 'opacity 0.5s';
+            ttsStatus.style.opacity = '1';
+
+            const payload = {
+                "model": ttsModelSelect.value,
+                "text": text,
+                "stream": false,
+                "voice_setting": {
+                    "voice_id": voiceId,
+                    "speed": parseFloat(document.getElementById('tts-speed').value),
+                    "vol": parseFloat(document.getElementById('tts-vol').value),
+                    "pitch": 0,
+                    "emotion": document.getElementById('tts-emotion').value
+                },
+                "audio_setting": {
+                    "sample_rate": 32000,
+                    "bitrate": 128000,
+                    "format": document.getElementById('tts-format').value,
+                    "channel": 1
+                },
+                "language_boost": document.getElementById('tts-language-boost').value,
+                "voice_modify": {
+                    "pitch": parseInt(document.getElementById('tts-voice-modify-pitch').value),
+                    "intensity": parseInt(document.getElementById('tts-intensity').value),
+                    "timbre": parseInt(document.getElementById('tts-timbre').value),
+                },
+                "output_format": "hex"
+            };
+
+            const soundEffect = document.getElementById('tts-sound-effects').value;
+            if (soundEffect) {
+                payload.voice_modify.sound_effects = soundEffect;
+            }
+
+            // Remove empty emotion
+            if (!payload.voice_setting.emotion) delete payload.voice_setting.emotion;
+
+            try {
+                const response = await fetch("/api/minimax/t2a_v2", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.status === 200) {
+                    const result = await response.json();
+                    if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
+
+                    const audioBytes = hexToUint8Array(result.data.audio);
+                    const format = document.getElementById('tts-format').value;
+                    const blob = new Blob([audioBytes], { type: `audio/${format}` });
+                    const url = URL.createObjectURL(blob);
+
+                    ttsPlayer.src = url;
+                    ttsPlayer.play();
+
+                    if (result.extra_info) {
+                        ttsInfo.textContent = `時長: ${(result.extra_info.audio_length / 1000).toFixed(2)}s | 字數: ${result.extra_info.word_count}`;
+                    }
+
+                    ttsDownload.href = url;
+                    ttsDownload.download = `minimax_tts_${Date.now()}.${format}`;
+                    ttsDownload.textContent = `下載 ${format.toUpperCase()}`;
+
+                    ttsResult.style.display = 'block';
+                    ttsStatus.textContent = '生成成功！';
+                    ttsStatus.className = 'status-message success';
+                } else {
+                    const err = await response.text();
+                    throw new Error(err);
+                }
+            } catch (e) {
+                console.error(e);
+                ttsStatus.textContent = '錯誤: ' + e.message;
+                ttsStatus.className = 'status-message error';
+            } finally {
+                ttsBtn.disabled = false;
+                ttsSpinner.style.display = 'none';
+                ttsBtnText.textContent = '立即生成語音';
+
+                // Auto clear status
+                setTimeout(() => {
+                    ttsStatus.style.opacity = '0';
+                    setTimeout(() => { ttsStatus.textContent = ''; }, 500);
+                }, 5000);
+            }
+        });
+
+
+        // --- Music Logic ---
+        const musicBtn = document.getElementById('music-btn');
+        const musicSpinner = document.getElementById('music-spinner');
+        const musicBtnText = document.getElementById('music-btn-text');
+        const musicStatus = document.getElementById('music-status');
+        const musicResult = document.getElementById('music-result');
+        const musicPlayer = document.getElementById('music-player');
+        const musicInfo = document.getElementById('music-info');
+        const musicDownload = document.getElementById('music-download');
+
+        function musicInsertTag(tag) {
+            const el = document.getElementById('music-lyrics');
+            const start = el.selectionStart;
+            const val = el.value;
+            let ins = tag;
+            if (start > 0 && val[start - 1] !== '\n') ins = '\n' + ins;
+            ins += '\n';
+            el.value = val.substring(0, start) + ins + val.substring(el.selectionEnd);
+            el.selectionStart = el.selectionEnd = start + ins.length;
+            el.focus();
+        }
+
+        musicBtn.addEventListener('click', async () => {
+            const apiKey = document.getElementById('global-api-key').value;
+            if (!apiKey) { alert('請輸入 Global API Key'); return; }
+
+            const lyrics = document.getElementById('music-lyrics').value;
+            if (!lyrics) { alert('請輸入歌詞'); return; }
+
+            musicBtn.disabled = true;
+            musicSpinner.style.display = 'inline-block';
+            musicBtnText.textContent = '生成中...';
+            musicResult.style.display = 'none';
+
+            musicStatus.textContent = '正在生成音樂 (可能比較久)...';
+            musicStatus.className = 'status-message';
+            musicStatus.style.transition = 'opacity 0.5s';
+            musicStatus.style.opacity = '1';
+
+            const payload = {
+                "model": "music-2.5",
+                "prompt": document.getElementById('music-prompt').value,
+                "lyrics": lyrics,
+                "stream": false,
+                "output_format": "hex",
+                "audio_setting": {
+                    "sample_rate": parseInt(document.getElementById('music-sample-rate').value),
+                    "bitrate": parseInt(document.getElementById('music-bitrate').value),
+                    "format": document.getElementById('music-format').value
+                }
+            };
+
+            try {
+                const response = await fetch("/api/minimax/music_generation", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.status === 200) {
+                    const result = await response.json();
+                    if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
+
+                    if (result.data && result.data.status === 1) throw new Error('任務處理中 (Status 1) - 請稍後再試或檢查 Console');
+                    if (!result.data || !result.data.audio) throw new Error('未返回音頻數據');
+
+                    const audioBytes = hexToUint8Array(result.data.audio);
+                    const format = document.getElementById('music-format').value;
+                    const blob = new Blob([audioBytes], { type: `audio/${format}` });
+                    const url = URL.createObjectURL(blob);
+
+                    musicPlayer.src = url;
+                    musicPlayer.play();
+
+                    if (result.extra_info) {
+                        const dur = (result.extra_info.music_duration / 1000).toFixed(2);
+                        musicInfo.textContent = `時長: ${dur}s | 頻率: ${result.extra_info.music_sample_rate}Hz`;
+                    }
+
+                    musicDownload.href = url;
+                    musicDownload.download = `minimax_music_${Date.now()}.${format}`;
+                    musicDownload.textContent = `下載 ${format.toUpperCase()}`;
+
+                    musicResult.style.display = 'block';
+                    musicStatus.textContent = '生成成功！';
+                    musicStatus.className = 'status-message success';
+                } else {
+                    const err = await response.text();
+                    throw new Error(err);
+                }
+            } catch (e) {
+                console.error(e);
+                musicStatus.textContent = '錯誤: ' + e.message;
+                musicStatus.className = 'status-message error';
+            } finally {
+                musicBtn.disabled = false;
+                musicSpinner.style.display = 'none';
+                musicBtnText.textContent = '立即生成音樂';
+
+                // Auto clear status
+                setTimeout(() => {
+                    musicStatus.style.opacity = '0';
+                    setTimeout(() => { musicStatus.textContent = ''; }, 500);
+                }, 5000);
+            }
+        });
+
+        // Init
+        ttsModelSelect.dispatchEvent(new Event('change'));
+    </script>
+</body>
+
+</html>
