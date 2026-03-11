@@ -31,6 +31,9 @@
             --vc-accent: #cc5de8;
             --vc-gradient: linear-gradient(135deg, #cc5de8 0%, #9c36b5 100%);
 
+            --history-accent: #74c0fc;
+            --history-gradient: linear-gradient(135deg, #74c0fc 0%, #339af0 100%);
+
             --active-accent: var(--tts-accent);
             /* Dynamic based on active tab */
             --active-gradient: var(--tts-gradient);
@@ -685,6 +688,66 @@
             display: none;
         }
 
+        /* Generation History */
+        .history-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: 10px;
+        }
+        .history-card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 4px;
+        }
+        .history-badge {
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 4px;
+            flex-shrink: 0;
+        }
+        .history-label {
+            font-size: 13px;
+            color: var(--text-main);
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .history-time {
+            font-size: 11px;
+            color: var(--text-secondary);
+            flex-shrink: 0;
+        }
+        .history-dl-btn {
+            flex: 1;
+            padding: 6px 10px;
+            background: rgba(116,192,252,0.12);
+            border: 1px solid rgba(116,192,252,0.3);
+            color: var(--history-accent);
+            border-radius: 7px;
+            font-size: 12px;
+            text-align: center;
+            text-decoration: none;
+            transition: background 0.2s;
+        }
+        .history-dl-btn:hover { background: rgba(116,192,252,0.25); }
+        .history-del-btn {
+            padding: 6px 12px;
+            background: rgba(255,107,107,0.1);
+            border: 1px solid rgba(255,107,107,0.25);
+            color: #ff6b6b;
+            border-radius: 7px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .history-del-btn:hover { background: rgba(255,107,107,0.25); }
+
         /* Voice Management */
         .vm-filter-bar {
             display: flex;
@@ -852,11 +915,12 @@
             <div class="nav-item active" data-tab="tts" onclick="switchTab('tts')">
                 <svg viewBox="0 0 24 24">
                     <path
-                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8-8 8zm-2-5.5l6-4.5-6-4.5v9z" />
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z" />
                 </svg>
                 <span>語音合成 (TTS)</span>
             </div>
 
+            <!-- Music nav disabled
             <div class="nav-item" data-tab="music" onclick="switchTab('music')">
                 <svg viewBox="0 0 24 24">
                     <path
@@ -864,6 +928,7 @@
                 </svg>
                 <span>音樂生成 (Music)</span>
             </div>
+            -->
 
             <div class="nav-item" data-tab="voice-clone" onclick="switchTab('voice-clone')">
                 <svg viewBox="0 0 24 24">
@@ -884,6 +949,13 @@
                     <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
                 </svg>
                 <span>聲音管理</span>
+            </div>
+
+            <div class="nav-item" data-tab="history" onclick="switchTab('history')">
+                <svg viewBox="0 0 24 24">
+                    <path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/>
+                </svg>
+                <span>生成歷史</span>
             </div>
 
             <div class="spacer"></div>
@@ -1198,17 +1270,28 @@
                                 placeholder="描述音樂風格、情緒、場景 (例如：Pop, melancholic, perfect for a rainy night)...">Indie folk, melancholic, introspective, longing, solitary walk, coffee shop</textarea>
                         </div>
 
-                        <div class="input-group" style="flex-grow: 1;">
-                            <label>歌詞 (Lyrics)</label>
-                            <div class="helper-tags">
+                        <div class="input-group" style="flex-grow: 1;" id="music-lyrics-group">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <label style="margin-bottom:0;">歌詞 (Lyrics)</label>
+                                <span id="music-lyrics-hint" style="font-size:11px; color:var(--text-secondary);">使用純音樂或歌詞 AI 生成時可留空</span>
+                            </div>
+                            <div class="helper-tags" style="flex-wrap:wrap;">
                                 <button class="tag-btn" onclick="musicInsertTag('[Intro]')">[Intro]</button>
                                 <button class="tag-btn" onclick="musicInsertTag('[Verse]')">[Verse]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Pre Chorus]')">[Pre Chorus]</button>
                                 <button class="tag-btn" onclick="musicInsertTag('[Chorus]')">[Chorus]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Post Chorus]')">[Post Chorus]</button>
                                 <button class="tag-btn" onclick="musicInsertTag('[Bridge]')">[Bridge]</button>
-                                <button class="tag-btn" onclick="musicInsertTag('[Outro]')">[Outro]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Hook]')">[Hook]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Build Up]')">[Build Up]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Interlude]')">[Interlude]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Solo]')">[Solo]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Transition]')">[Transition]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Break]')">[Break]</button>
                                 <button class="tag-btn" onclick="musicInsertTag('[Inst]')">[Inst]</button>
+                                <button class="tag-btn" onclick="musicInsertTag('[Outro]')">[Outro]</button>
                             </div>
-                            <textarea id="music-lyrics" style="height: 250px;" placeholder="輸入歌詞...">[verse]
+                            <textarea id="music-lyrics" style="height: 220px;" placeholder="輸入歌詞…（啟用「純音樂」或「AI 生成歌詞」時可留空）">[verse]
 Streetlights flicker, the night breeze sighs
 Shadows stretch as I walk alone
 An old coat wraps my silent sorrow
@@ -1236,9 +1319,23 @@ In a familiar corner, a stranger gazes</textarea>
                     <div class="section-title">音樂設定</div>
                     <div class="setting-item">
                         <label class="input-group label">模型</label>
-                        <select id="music-model">
-                            <option value="music-2.5" selected>Music-2.5</option>
+                        <select id="music-model" onchange="musicOnModelChange()">
+                            <option value="music-2.5+" selected>Music-2.5+ (推薦)</option>
+                            <option value="music-2.5">Music-2.5</option>
                         </select>
+                    </div>
+
+                    <div class="setting-item" style="display:flex; flex-direction:column; gap:10px;">
+                        <label class="input-group label">模式</label>
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                            <input type="checkbox" id="music-instrumental" onchange="musicOnInstrumentalChange()" style="width:15px; height:15px; accent-color:var(--music-accent);">
+                            純音樂 (Instrumental)
+                            <span style="font-size:10px; color:var(--text-secondary); margin-left:2px;">僅 2.5+</span>
+                        </label>
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                            <input type="checkbox" id="music-lyrics-optimizer" onchange="musicOnLyricsOptimizerChange()" style="width:15px; height:15px; accent-color:var(--music-accent);">
+                            AI 自動生成歌詞
+                        </label>
                     </div>
 
                     <div class="setting-item">
@@ -1266,6 +1363,7 @@ In a familiar corner, a stranger gazes</textarea>
                         <select id="music-format">
                             <option value="mp3" selected>MP3</option>
                             <option value="wav">WAV</option>
+                            <option value="pcm">PCM</option>
                         </select>
                     </div>
 
@@ -1273,6 +1371,27 @@ In a familiar corner, a stranger gazes</textarea>
                         <span class="spinner" id="music-spinner"></span>
                         <span id="music-btn-text">立即生成音樂</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- History View -->
+            <div id="view-history" class="view-step" style="grid-template-columns: 1fr;">
+                <div class="view-main-panel" style="height:100%; overflow:hidden; display:flex; flex-direction:column;">
+                    <div class="scroll-content">
+                        <div class="view-header">
+                            <h1 style="background: var(--history-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">生成歷史</h1>
+                            <p style="color:var(--text-secondary); font-size:14px;">所有生成記錄，重新整理後仍可下載</p>
+                        </div>
+
+                        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+                            <span id="history-count" style="font-size:13px; color:var(--text-secondary);"></span>
+                            <button class="tag-btn" style="padding:6px 14px; font-size:12px; border-color:rgba(255,107,107,0.3); color:#ff6b6b;" onclick="historyConfirmClear()">清除全部</button>
+                        </div>
+
+                        <div id="history-list">
+                            <div style="text-align:center; color:var(--text-secondary); padding:60px 0;">尚無生成記錄</div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -1521,6 +1640,10 @@ In a familiar corner, a stranger gazes</textarea>
             } else if (tabName === 'voice-design') {
                 root.style.setProperty('--active-accent', 'var(--vd-accent)');
                 root.style.setProperty('--active-gradient', 'var(--vd-gradient)');
+            } else if (tabName === 'history') {
+                root.style.setProperty('--active-accent', 'var(--history-accent)');
+                root.style.setProperty('--active-gradient', 'var(--history-gradient)');
+                historyRender();
             } else {
                 root.style.setProperty('--active-accent', 'var(--voices-accent)');
                 root.style.setProperty('--active-gradient', 'var(--voices-gradient)');
@@ -1699,6 +1822,7 @@ In a familiar corner, a stranger gazes</textarea>
                     ttsResult.style.display = 'block';
                     ttsStatus.textContent = '生成成功！';
                     ttsStatus.className = 'status-message success';
+                    historySave('tts', ttsTextInput.value.substring(0, 50) || '(無文字)', blob, `minimax_tts_${Date.now()}.${format}`);
                 } else {
                     const err = await response.text();
                     throw new Error(err);
@@ -1731,6 +1855,35 @@ In a familiar corner, a stranger gazes</textarea>
         const musicInfo = document.getElementById('music-info');
         const musicDownload = document.getElementById('music-download');
 
+        function musicOnModelChange() {
+            const isPlus = document.getElementById('music-model').value === 'music-2.5+';
+            const instrEl = document.getElementById('music-instrumental');
+            if (!isPlus) {
+                instrEl.checked = false;
+                musicOnInstrumentalChange();
+            }
+            instrEl.closest('label').style.opacity = isPlus ? '1' : '0.4';
+            instrEl.disabled = !isPlus;
+        }
+
+        function musicOnInstrumentalChange() {
+            const isInstr = document.getElementById('music-instrumental').checked;
+            const lyricsGroup = document.getElementById('music-lyrics-group');
+            lyricsGroup.style.opacity = isInstr ? '0.4' : '1';
+            document.getElementById('music-lyrics').disabled = isInstr;
+            if (isInstr) {
+                document.getElementById('music-lyrics-optimizer').checked = false;
+            }
+        }
+
+        function musicOnLyricsOptimizerChange() {
+            const isOpt = document.getElementById('music-lyrics-optimizer').checked;
+            if (isOpt) {
+                document.getElementById('music-instrumental').checked = false;
+                musicOnInstrumentalChange();
+            }
+        }
+
         function musicInsertTag(tag) {
             const el = document.getElementById('music-lyrics');
             const start = el.selectionStart;
@@ -1747,8 +1900,14 @@ In a familiar corner, a stranger gazes</textarea>
             const apiKey = document.getElementById('global-api-key').value;
             if (!apiKey) { alert('請輸入 Global API Key'); return; }
 
-            const lyrics = document.getElementById('music-lyrics').value;
-            if (!lyrics) { alert('請輸入歌詞'); return; }
+            const model = document.getElementById('music-model').value;
+            const isInstrumental = document.getElementById('music-instrumental').checked;
+            const lyricsOptimizer = document.getElementById('music-lyrics-optimizer').checked;
+            const lyrics = document.getElementById('music-lyrics').value.trim();
+            const prompt = document.getElementById('music-prompt').value.trim();
+
+            if (isInstrumental && !prompt) { alert('純音樂模式需填寫音樂描述 (Prompt)'); return; }
+            if (!isInstrumental && !lyricsOptimizer && !lyrics) { alert('請輸入歌詞，或啟用「AI 自動生成歌詞」'); return; }
 
             musicBtn.disabled = true;
             musicSpinner.style.display = 'inline-block';
@@ -1761,17 +1920,19 @@ In a familiar corner, a stranger gazes</textarea>
             musicStatus.style.opacity = '1';
 
             const payload = {
-                "model": "music-2.5",
-                "prompt": document.getElementById('music-prompt').value,
-                "lyrics": lyrics,
-                "stream": false,
-                "output_format": "hex",
-                "audio_setting": {
-                    "sample_rate": parseInt(document.getElementById('music-sample-rate').value),
-                    "bitrate": parseInt(document.getElementById('music-bitrate').value),
-                    "format": document.getElementById('music-format').value
+                model,
+                stream: false,
+                output_format: 'hex',
+                audio_setting: {
+                    sample_rate: parseInt(document.getElementById('music-sample-rate').value),
+                    bitrate: parseInt(document.getElementById('music-bitrate').value),
+                    format: document.getElementById('music-format').value
                 }
             };
+            if (prompt) payload.prompt = prompt;
+            if (!isInstrumental) payload.lyrics = lyrics;
+            if (isInstrumental) payload.is_instrumental = true;
+            if (lyricsOptimizer) payload.lyrics_optimizer = true;
 
             try {
                 const response = await fetch("https://api.minimax.io/v1/music_generation", {
@@ -1807,6 +1968,8 @@ In a familiar corner, a stranger gazes</textarea>
                     musicResult.style.display = 'block';
                     musicStatus.textContent = '生成成功！';
                     musicStatus.className = 'status-message success';
+                    const musicPromptVal = document.getElementById('music-prompt').value.substring(0, 50) || '(無描述)';
+                    historySave('music', musicPromptVal, blob, `minimax_music_${Date.now()}.${format}`);
                 } else {
                     const err = await response.text();
                     throw new Error(err);
@@ -2297,6 +2460,105 @@ In a familiar corner, a stranger gazes</textarea>
             }
         }
 
+        // --- Generation History (IndexedDB) ---
+        function historyOpenDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open('minimax_history_db', 1);
+                req.onupgradeneeded = e => {
+                    const store = e.target.result.createObjectStore('history', { keyPath: 'id', autoIncrement: true });
+                    store.createIndex('timestamp', 'timestamp', { unique: false });
+                };
+                req.onsuccess = e => resolve(e.target.result);
+                req.onerror = e => reject(e.target.error);
+            });
+        }
+
+        async function historySave(type, label, blob, filename) {
+            try {
+                const db = await historyOpenDB();
+                await new Promise((resolve, reject) => {
+                    const req = db.transaction('history', 'readwrite')
+                        .objectStore('history')
+                        .add({ type, label, blob, filename, timestamp: Date.now() });
+                    req.onsuccess = resolve;
+                    req.onerror = () => reject(req.error);
+                });
+            } catch (e) { console.warn('歷史儲存失敗', e); }
+        }
+
+        async function historyGetAll() {
+            const db = await historyOpenDB();
+            return new Promise((resolve, reject) => {
+                const req = db.transaction('history', 'readonly').objectStore('history').getAll();
+                req.onsuccess = () => resolve([...req.result].reverse());
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function historyDeleteItem(id, btn) {
+            btn.disabled = true;
+            const db = await historyOpenDB();
+            await new Promise((resolve, reject) => {
+                const req = db.transaction('history', 'readwrite').objectStore('history').delete(id);
+                req.onsuccess = resolve;
+                req.onerror = () => reject(req.error);
+            });
+            btn.closest('.history-card').remove();
+            const remaining = document.querySelectorAll('.history-card').length;
+            document.getElementById('history-count').textContent = remaining ? `共 ${remaining} 筆` : '';
+            if (!remaining) document.getElementById('history-list').innerHTML =
+                '<div style="text-align:center; color:var(--text-secondary); padding:60px 0;">尚無生成記錄</div>';
+        }
+
+        async function historyConfirmClear() {
+            if (!confirm('確定要清除所有生成歷史？此操作無法復原。')) return;
+            const db = await historyOpenDB();
+            await new Promise((resolve, reject) => {
+                const req = db.transaction('history', 'readwrite').objectStore('history').clear();
+                req.onsuccess = resolve;
+                req.onerror = () => reject(req.error);
+            });
+            document.getElementById('history-list').innerHTML =
+                '<div style="text-align:center; color:var(--text-secondary); padding:60px 0;">尚無生成記錄</div>';
+            document.getElementById('history-count').textContent = '';
+        }
+
+        const HISTORY_TYPE_MAP = {
+            tts:          { label: 'TTS',    color: 'var(--tts-accent)'  },
+            music:        { label: '音樂',   color: 'var(--music-accent)' },
+            voice_design: { label: '聲音設計', color: 'var(--vd-accent)'  },
+        };
+
+        async function historyRender() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = '<div style="text-align:center; color:var(--text-secondary); padding:60px 0;">載入中…</div>';
+            const items = await historyGetAll();
+            if (!items.length) {
+                list.innerHTML = '<div style="text-align:center; color:var(--text-secondary); padding:60px 0;">尚無生成記錄</div>';
+                document.getElementById('history-count').textContent = '';
+                return;
+            }
+            document.getElementById('history-count').textContent = `共 ${items.length} 筆`;
+            list.innerHTML = items.map(item => {
+                const t = HISTORY_TYPE_MAP[item.type] || { label: item.type, color: 'var(--text-secondary)' };
+                const date = new Date(item.timestamp).toLocaleString('zh-TW');
+                const url = URL.createObjectURL(item.blob);
+                const ext = item.filename.split('.').pop().toUpperCase();
+                return `<div class="history-card" data-id="${item.id}">
+                    <div class="history-card-header">
+                        <span class="history-badge" style="background:${t.color}22; color:${t.color}; border:1px solid ${t.color}44;">${t.label}</span>
+                        <span class="history-label" title="${item.label}">${item.label}</span>
+                        <span class="history-time">${date}</span>
+                    </div>
+                    <audio controls src="${url}" style="width:100%; margin:8px 0;"></audio>
+                    <div style="display:flex; gap:8px;">
+                        <a href="${url}" download="${item.filename}" class="history-dl-btn">↓ 下載 ${ext}</a>
+                        <button class="history-del-btn" onclick="historyDeleteItem(${item.id}, this)">刪除</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
         // --- Voice Design Logic ---
         let vdGeneratedVoiceId = null;
 
@@ -2360,6 +2622,9 @@ In a familiar corner, a stranger gazes</textarea>
 
                 statusEl.textContent = '聲音設計完成！';
                 statusEl.style.color = 'var(--vd-accent)';
+                const vdBlob = new Blob([bytes], { type: 'audio/mp3' });
+                const vdPromptVal = document.getElementById('vd-prompt').value.substring(0, 50) || vdGeneratedVoiceId;
+                historySave('voice_design', vdPromptVal, vdBlob, `${vdGeneratedVoiceId}.mp3`);
             } catch (e) {
                 statusEl.textContent = '設計失敗：' + e.message;
                 statusEl.style.color = '#ff6b6b';
