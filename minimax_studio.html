@@ -25,6 +25,12 @@
             --voices-accent: #51cf66;
             --voices-gradient: linear-gradient(135deg, #51cf66 0%, #20c997 100%);
 
+            --vd-accent: #f59f00;
+            --vd-gradient: linear-gradient(135deg, #f59f00 0%, #e67700 100%);
+
+            --vc-accent: #cc5de8;
+            --vc-gradient: linear-gradient(135deg, #cc5de8 0%, #9c36b5 100%);
+
             --active-accent: var(--tts-accent);
             /* Dynamic based on active tab */
             --active-gradient: var(--tts-gradient);
@@ -687,8 +693,8 @@
         }
 
         .badge-system { background: rgba(160,160,160,0.15); color: #aaa; }
-        .badge-cloning { background: rgba(0,210,255,0.15); color: var(--tts-accent); }
-        .badge-generation { background: rgba(255,0,210,0.15); color: var(--music-accent); }
+        .badge-cloning { background: rgba(204,93,232,0.15); color: var(--vc-accent); }
+        .badge-generation { background: rgba(245,159,0,0.15); color: var(--vd-accent); }
 
         .voice-card-actions {
             display: flex;
@@ -786,6 +792,20 @@
                 <span>音樂生成 (Music)</span>
             </div>
 
+            <div class="nav-item" data-tab="voice-clone" onclick="switchTab('voice-clone')">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zm-1 3a1 1 0 0 1 2 0v8a1 1 0 0 1-2 0V4zM7 11a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V20h2v2H9v-2h2v-2.08A7 7 0 0 1 5 11h2z"/>
+                </svg>
+                <span>聲音複製</span>
+            </div>
+
+            <div class="nav-item" data-tab="voice-design" onclick="switchTab('voice-design')">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+                </svg>
+                <span>聲音設計</span>
+            </div>
+
             <div class="nav-item" data-tab="voices" onclick="switchTab('voices')">
                 <svg viewBox="0 0 24 24">
                     <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
@@ -870,49 +890,6 @@
                             <option value="speech-2.8-turbo">Speech-2.8-Turbo (最新快速)</option>
                             <option value="speech-2.8-hd" selected>Speech-2.8-HD (最新高品質)</option>
                         </select>
-                    </div>
-
-                    <!-- Voice Cloning Upload -->
-                    <div class="section-title collapsible-header" onclick="toggleSection('voice-cloning')">
-                        <div>聲音複製 (Voice Cloning)</div>
-                        <svg class="chevron" viewBox="0 0 24 24">
-                            <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z" />
-                        </svg>
-                    </div>
-
-                    <div id="voice-cloning" class="collapsible-content">
-                        <div class="setting-item">
-                            <label class="input-group label">上傳音頻 (mp3 / m4a / wav，10 秒 ~ 5 分鐘，≤ 20 MB)</label>
-                            <div class="upload-zone" id="studio-upload-zone" onclick="document.getElementById('studio-clone-file-input').click()">
-                                <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
-                                <div id="studio-upload-label">點擊或拖曳音頻至此上傳</div>
-                            </div>
-                            <input type="file" id="studio-clone-file-input" accept=".mp3,.m4a,.wav" style="display:none;">
-                            <button id="studio-upload-clone-btn" class="tag-btn" style="width:100%; margin-top:8px; padding:8px;" disabled>
-                                <span id="studio-upload-spinner" class="spinner" style="display:none; width:12px; height:12px; border-width:2px; vertical-align:middle; margin-right:4px;"></span>
-                                <span id="studio-upload-btn-text">上傳並取得 File ID</span>
-                            </button>
-                            <div class="clone-file-id-result" id="studio-file-id-result">
-                                <div style="margin-bottom:4px; font-weight:600;">步驟 1 完成 — 音頻已上傳</div>
-                                <div style="color:var(--text-secondary);">File ID: <span id="studio-cloned-file-id" style="color:#51cf66;"></span></div>
-                            </div>
-
-                            <!-- Step 2 -->
-                            <div id="studio-clone-step2" style="display:none; margin-top:10px;">
-                                <label style="font-size:11px; color:var(--text-secondary); display:block; margin-bottom:5px;">步驟 2 — 為聲音命名（英文開頭，僅限英數字與底線，8~256 字元）</label>
-                                <input type="text" id="studio-clone-voice-id-name" placeholder="例如：myVoice_001"
-                                    style="width:100%; padding:7px 10px; background:var(--input-bg); border:1px solid var(--border-color); border-radius:8px; color:var(--text-main); font-size:12px; outline:none;">
-                                <button id="studio-create-clone-btn" class="tag-btn" style="width:100%; margin-top:7px; padding:7px;">
-                                    <span id="studio-create-spinner" class="spinner" style="display:none; width:12px; height:12px; border-width:2px; vertical-align:middle; margin-right:4px;"></span>
-                                    <span id="studio-create-btn-text">建立複製聲音</span>
-                                </button>
-                                <div id="studio-clone-demo-area" style="display:none; margin-top:8px;">
-                                    <div style="font-size:11px; color:#51cf66; margin-bottom:5px; font-weight:600;">建立成功！試聽：</div>
-                                    <audio id="studio-clone-demo-audio" controls style="width:100%;"></audio>
-                                </div>
-                            </div>
-                            <button class="clone-use-btn" id="studio-use-voice-btn">套用此複製聲音到 Voice ID</button>
-                        </div>
                     </div>
 
                     <div class="setting-item">
@@ -1257,6 +1234,161 @@ In a familiar corner, a stranger gazes</textarea>
                 </div>
             </div>
 
+            <!-- Voice Clone View -->
+            <div id="view-voice-clone" class="view-step">
+                <div class="view-main-panel">
+                    <div class="scroll-content">
+                        <div class="view-header">
+                            <h1 style="background: var(--vc-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">聲音複製 Voice Clone</h1>
+                            <p style="color:var(--text-secondary); font-size:14px;">上傳音頻，克隆出可重複使用的個人聲音</p>
+                        </div>
+
+                        <!-- Step 1: Upload -->
+                        <div class="input-group">
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                                <span style="background:var(--vc-gradient); border-radius:50%; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0;">1</span>
+                                <label style="margin-bottom:0;">上傳音頻</label>
+                            </div>
+                            <div class="upload-zone" id="studio-upload-zone" onclick="document.getElementById('studio-clone-file-input').click()">
+                                <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+                                <div id="studio-upload-label">點擊或拖曳音頻至此（mp3 / m4a / wav，10 秒 ~ 5 分鐘，≤ 20 MB）</div>
+                            </div>
+                            <input type="file" id="studio-clone-file-input" accept=".mp3,.m4a,.wav" style="display:none;">
+                            <button id="studio-upload-clone-btn" class="generate-btn" style="margin-top:12px;" disabled>
+                                <span id="studio-upload-spinner" class="spinner" style="display:none;"></span>
+                                <span id="studio-upload-btn-text">上傳並取得 File ID</span>
+                            </button>
+                            <div class="clone-file-id-result" id="studio-file-id-result">
+                                <div style="margin-bottom:4px; font-weight:600;">✓ 步驟 1 完成 — 音頻已上傳</div>
+                                <div style="color:var(--text-secondary);">File ID：<span id="studio-cloned-file-id" style="color:#51cf66;"></span></div>
+                            </div>
+                        </div>
+
+                        <!-- Step 2: Name & Create -->
+                        <div id="studio-clone-step2" class="input-group" style="display:none;">
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                                <span style="background:var(--vc-gradient); border-radius:50%; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0;">2</span>
+                                <label style="margin-bottom:0;">為聲音命名</label>
+                            </div>
+                            <p style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">英文字母開頭，僅限英數字與底線，8～256 字元（例如：myVoice_001）</p>
+                            <input type="text" id="studio-clone-voice-id-name" placeholder="例如：myVoice_001"
+                                style="width:100%; padding:10px; background:var(--input-bg); border:1px solid var(--border-color); border-radius:8px; color:var(--text-main); font-size:13px; outline:none;">
+                        </div>
+
+                        <!-- Step 3: Demo & Apply -->
+                        <div id="studio-clone-demo-area" class="input-group" style="display:none;">
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                                <span style="background:var(--vc-gradient); border-radius:50%; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0;">3</span>
+                                <label style="margin-bottom:0; color:#51cf66;">建立成功！試聽複製聲音</label>
+                            </div>
+                            <audio id="studio-clone-demo-audio" controls style="width:100%;"></audio>
+                            <button class="clone-use-btn" id="studio-use-voice-btn" style="margin-top:12px; width:100%;">套用至 TTS</button>
+                        </div>
+                    </div>
+
+                    <div class="fixed-bottom-panel">
+                        <div class="status-message" id="vc-status"></div>
+                    </div>
+                </div>
+
+                <div class="view-settings-panel">
+                    <div class="section-title">複製設定</div>
+                    <div class="setting-item">
+                        <label class="input-group label">模型</label>
+                        <select id="vc-model">
+                            <option value="speech-01-turbo">Speech-01-Turbo</option>
+                            <option value="speech-01-hd">Speech-01-HD</option>
+                            <option value="speech-02-turbo">Speech-02-Turbo</option>
+                            <option value="speech-02-hd">Speech-02-HD</option>
+                            <option value="speech-2.6-turbo">Speech-2.6-Turbo</option>
+                            <option value="speech-2.6-hd">Speech-2.6-HD</option>
+                            <option value="speech-2.8-turbo">Speech-2.8-Turbo</option>
+                            <option value="speech-2.8-hd" selected>Speech-2.8-HD</option>
+                        </select>
+                    </div>
+
+                    <hr style="border:0; border-top:1px solid var(--border-color); margin:20px 0;">
+
+                    <div class="setting-item" style="background:rgba(204,93,232,0.08); border:1px solid rgba(204,93,232,0.2); border-radius:10px; padding:12px;">
+                        <p style="font-size:12px; color:var(--text-secondary); line-height:1.6;">
+                            💡 <strong style="color:var(--vc-accent);">建議音頻</strong><br>
+                            • 長度：10 秒 ～ 5 分鐘<br>
+                            • 大小：≤ 20 MB<br>
+                            • 格式：MP3 / M4A / WAV<br>
+                            • 內容：單一說話者，背景雜音少
+                        </p>
+                    </div>
+
+                    <button id="studio-create-clone-btn" class="generate-btn" style="margin-top:auto; display:none;">
+                        <span id="studio-create-spinner" class="spinner" style="display:none;"></span>
+                        <span id="studio-create-btn-text">建立複製聲音</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Voice Design View -->
+            <div id="view-voice-design" class="view-step">
+                <div class="view-main-panel">
+                    <div class="scroll-content">
+                        <div class="view-header">
+                            <h1 style="background: var(--vd-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">聲音設計 Voice Design</h1>
+                            <p style="color: var(--text-secondary); font-size: 14px;">以文字描述設計全新聲音，生成後可直接套用至 TTS</p>
+                        </div>
+
+                        <div class="input-group">
+                            <label>聲音描述 (Prompt) <span style="color:var(--vd-accent); font-size:11px;">必填</span></label>
+                            <textarea id="vd-prompt" style="height: 120px;" placeholder="描述你想要的聲音特質，例如：Excited and enthusiastic male product reviewer, fast-paced, high energy, and persuasive.">Warm and gentle female narrator, slow-paced, clear enunciation, suitable for audiobooks and storytelling.</textarea>
+                        </div>
+
+                        <div class="input-group" style="flex-grow: 1;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                                <label style="margin-bottom:0;">預覽文字 (Preview Text) <span style="color:var(--vd-accent); font-size:11px;">必填</span></label>
+                                <span id="vd-char-count" style="font-size:12px; color:var(--text-secondary);">0 / 500</span>
+                            </div>
+                            <textarea id="vd-preview-text" style="height: 200px;" placeholder="輸入用於試聽的文字（最多 500 字元）...">Hello, welcome to MiniMax AI Studio. I hope my voice brings warmth and clarity to your listening experience today.</textarea>
+                        </div>
+                    </div>
+
+                    <div class="fixed-bottom-panel">
+                        <div id="vd-result" class="audio-player-container" style="display:none;">
+                            <label style="color: var(--vd-accent); font-weight:600; margin-bottom:10px; display:block;">生成結果</label>
+                            <p id="vd-voice-id-display" style="font-size:12px; color:var(--text-secondary); margin-bottom:10px; word-break:break-all;"></p>
+                            <audio id="vd-player" controls></audio>
+                            <div style="display:flex; gap:10px; margin-top:10px;">
+                                <button id="vd-apply-btn" class="tag-btn" style="padding:7px 16px; font-size:12px;" onclick="vdApplyVoice()">套用至 TTS</button>
+                                <button id="vd-copy-btn" class="tag-btn" style="padding:7px 16px; font-size:12px;" onclick="vdCopyVoiceId()">複製 Voice ID</button>
+                            </div>
+                        </div>
+                        <div class="status-message" id="vd-status"></div>
+                    </div>
+                </div>
+
+                <div class="view-settings-panel">
+                    <div class="section-title">設計設定</div>
+
+                    <div class="setting-item">
+                        <label class="input-group label">自訂 Voice ID（選填）</label>
+                        <input type="text" id="vd-custom-id" placeholder="留空自動生成..." style="width:100%; background:var(--input-bg); border:1px solid var(--border-color); color:var(--text-main); border-radius:8px; padding:10px; outline:none; font-size:13px;">
+                        <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">若不填，系統將自動建立唯一 Voice ID</p>
+                    </div>
+
+                    <hr style="border:0; border-top:1px solid var(--border-color); margin:20px 0;">
+
+                    <div class="setting-item" style="background: rgba(245,159,0,0.08); border:1px solid rgba(245,159,0,0.2); border-radius:10px; padding:12px;">
+                        <p style="font-size:12px; color:var(--text-secondary); line-height:1.6;">
+                            💡 <strong style="color:var(--vd-accent);">計費說明</strong><br>
+                            預覽試聽每 100 萬字元 $30。<br>
+                            設計完成的聲音可在聲音管理中查看，並套用至 TTS 使用。
+                        </p>
+                    </div>
+
+                    <button id="vd-btn" class="generate-btn" style="margin-top:auto;">
+                        <span class="spinner" id="vd-spinner"></span>
+                        <span id="vd-btn-text">設計聲音</span>
+                    </button>
+                </div>
+            </div>
+
         </div>
     </div>
 
@@ -1276,6 +1408,12 @@ In a familiar corner, a stranger gazes</textarea>
             } else if (tabName === 'music') {
                 root.style.setProperty('--active-accent', 'var(--music-accent)');
                 root.style.setProperty('--active-gradient', 'var(--music-gradient)');
+            } else if (tabName === 'voice-clone') {
+                root.style.setProperty('--active-accent', 'var(--vc-accent)');
+                root.style.setProperty('--active-gradient', 'var(--vc-gradient)');
+            } else if (tabName === 'voice-design') {
+                root.style.setProperty('--active-accent', 'var(--vd-accent)');
+                root.style.setProperty('--active-gradient', 'var(--vd-gradient)');
             } else {
                 root.style.setProperty('--active-accent', 'var(--voices-accent)');
                 root.style.setProperty('--active-gradient', 'var(--voices-gradient)');
@@ -1583,7 +1721,7 @@ In a familiar corner, a stranger gazes</textarea>
             }
         });
 
-        // --- Voice Cloning Upload Logic (Studio) ---
+        // --- Voice Cloning Logic ---
         const studioCloneFileInput = document.getElementById('studio-clone-file-input');
         const studioUploadZone = document.getElementById('studio-upload-zone');
         const studioUploadLabel = document.getElementById('studio-upload-label');
@@ -1593,6 +1731,10 @@ In a familiar corner, a stranger gazes</textarea>
         const studioFileIdResult = document.getElementById('studio-file-id-result');
         const studioClonedFileId = document.getElementById('studio-cloned-file-id');
         const studioUseVoiceBtn = document.getElementById('studio-use-voice-btn');
+        const studioCreateBtn = document.getElementById('studio-create-clone-btn');
+        const studioCreateSpinner = document.getElementById('studio-create-spinner');
+        const studioCreateBtnText = document.getElementById('studio-create-btn-text');
+        const vcStatus = document.getElementById('vc-status');
 
         let studioSelectedCloneFile = null;
 
@@ -1648,12 +1790,11 @@ In a familiar corner, a stranger gazes</textarea>
                 studioClonedFileId.textContent = fileId;
                 studioFileIdResult.style.display = 'block';
                 document.getElementById('studio-clone-step2').style.display = 'block';
+                studioCreateBtn.style.display = 'block';
                 studioUseVoiceBtn.style.display = 'none';
                 document.getElementById('studio-clone-demo-area').style.display = 'none';
-
-                const studioCreateBtn = document.getElementById('studio-create-clone-btn');
-                const studioCreateSpinner = document.getElementById('studio-create-spinner');
-                const studioCreateBtnText = document.getElementById('studio-create-btn-text');
+                vcStatus.textContent = '步驟 1 完成，請填寫聲音名稱並點擊建立。';
+                vcStatus.style.color = 'var(--vc-accent)';
 
                 studioCreateBtn.onclick = async () => {
                     const apiKey = document.getElementById('global-api-key').value;
@@ -1675,7 +1816,7 @@ In a familiar corner, a stranger gazes</textarea>
                                 file_id: parseInt(fileId),
                                 voice_id: voiceIdName,
                                 text: '你好，這是我的聲音複製測試。',
-                                model: document.getElementById('tts-model').value
+                                model: document.getElementById('vc-model').value
                             })
                         });
                         const cloneResult = await cloneResp.json();
@@ -1688,15 +1829,18 @@ In a familiar corner, a stranger gazes</textarea>
                             document.getElementById('studio-clone-demo-area').style.display = 'block';
                         }
 
-                        studioUseVoiceBtn.style.display = 'block';
                         studioUseVoiceBtn.onclick = () => {
                             ttsVoiceSelect.value = 'custom';
                             ttsCustomVoice.style.display = 'block';
                             ttsCustomVoice.value = voiceIdName;
+                            switchTab('tts');
                         };
+                        vcStatus.textContent = `建立成功！Voice ID：${voiceIdName}`;
+                        vcStatus.style.color = '#51cf66';
 
                     } catch (err) {
-                        alert('建立聲音失敗：' + err.message);
+                        vcStatus.textContent = '建立失敗：' + err.message;
+                        vcStatus.style.color = '#ff6b6b';
                     } finally {
                         studioCreateBtn.disabled = false;
                         studioCreateSpinner.style.display = 'none';
@@ -1705,7 +1849,8 @@ In a familiar corner, a stranger gazes</textarea>
                 };
 
             } catch (error) {
-                alert('上傳失敗：' + error.message);
+                vcStatus.textContent = '上傳失敗：' + error.message;
+                vcStatus.style.color = '#ff6b6b';
             } finally {
                 studioUploadBtn.disabled = false;
                 studioUploadSpinner.style.display = 'none';
@@ -1915,6 +2060,96 @@ In a familiar corner, a stranger gazes</textarea>
                 btn.textContent = '刪除';
                 alert('刪除失敗：' + e.message);
             }
+        }
+
+        // --- Voice Design Logic ---
+        let vdGeneratedVoiceId = null;
+
+        document.getElementById('vd-preview-text').addEventListener('input', () => {
+            const len = document.getElementById('vd-preview-text').value.length;
+            const counter = document.getElementById('vd-char-count');
+            counter.textContent = `${len} / 500`;
+            counter.style.color = len > 500 ? '#ff6b6b' : 'var(--text-secondary)';
+        });
+
+        document.getElementById('vd-btn').addEventListener('click', async () => {
+            const apiKey = document.getElementById('global-api-key').value;
+            if (!apiKey) { alert('請先輸入 API Key'); return; }
+
+            const prompt = document.getElementById('vd-prompt').value.trim();
+            const previewText = document.getElementById('vd-preview-text').value.trim();
+            const customId = document.getElementById('vd-custom-id').value.trim();
+
+            if (!prompt) { alert('請輸入聲音描述'); return; }
+            if (!previewText) { alert('請輸入預覽文字'); return; }
+            if (previewText.length > 500) { alert('預覽文字不能超過 500 字元'); return; }
+
+            const btn = document.getElementById('vd-btn');
+            const spinner = document.getElementById('vd-spinner');
+            const btnText = document.getElementById('vd-btn-text');
+            const statusEl = document.getElementById('vd-status');
+            const resultEl = document.getElementById('vd-result');
+
+            btn.disabled = true;
+            spinner.style.display = 'inline-block';
+            btnText.textContent = '設計中...';
+            statusEl.textContent = '正在設計聲音，請稍候...';
+            statusEl.style.color = 'var(--text-secondary)';
+            resultEl.style.display = 'none';
+
+            try {
+                const body = { prompt, preview_text: previewText };
+                if (customId) body.voice_id = customId;
+
+                const resp = await fetch('https://api.minimax.io/v1/voice_design', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+                    body: JSON.stringify(body)
+                });
+                const data = await resp.json();
+                if (data.base_resp && data.base_resp.status_code !== 0) throw new Error(data.base_resp.status_msg);
+
+                vdGeneratedVoiceId = data.voice_id;
+
+                // Decode hex audio
+                const hex = data.trial_audio;
+                const bytes = hexToUint8Array(hex);
+                const audioUrl = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp3' }));
+                const player = document.getElementById('vd-player');
+                if (player.src) URL.revokeObjectURL(player.src);
+                player.src = audioUrl;
+
+                document.getElementById('vd-voice-id-display').textContent = `Voice ID：${vdGeneratedVoiceId}`;
+                resultEl.style.display = 'block';
+                player.play();
+
+                statusEl.textContent = '聲音設計完成！';
+                statusEl.style.color = 'var(--vd-accent)';
+            } catch (e) {
+                statusEl.textContent = '設計失敗：' + e.message;
+                statusEl.style.color = '#ff6b6b';
+            } finally {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+                btnText.textContent = '設計聲音';
+            }
+        });
+
+        function vdApplyVoice() {
+            if (!vdGeneratedVoiceId) return;
+            ttsVoiceSelect.value = 'custom';
+            ttsCustomVoice.style.display = 'block';
+            ttsCustomVoice.value = vdGeneratedVoiceId;
+            switchTab('tts');
+        }
+
+        function vdCopyVoiceId() {
+            if (!vdGeneratedVoiceId) return;
+            navigator.clipboard.writeText(vdGeneratedVoiceId).then(() => {
+                const btn = document.getElementById('vd-copy-btn');
+                btn.textContent = '已複製！';
+                setTimeout(() => { btn.textContent = '複製 Voice ID'; }, 2000);
+            });
         }
 
         // Init
