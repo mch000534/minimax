@@ -612,6 +612,79 @@
             background: rgba(81, 207, 102, 0.3);
         }
 
+        /* Voice Clone - Source Switcher */
+        .vc-source-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .vc-source-tab {
+            flex: 1;
+            padding: 8px;
+            background: var(--input-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .vc-source-tab.active {
+            background: rgba(204,93,232,0.15);
+            border-color: var(--vc-accent);
+            color: var(--vc-accent);
+        }
+
+        /* Recording UI */
+        .record-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            padding: 24px 0;
+        }
+        .record-btn {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            border: 3px solid var(--vc-accent);
+            background: rgba(204,93,232,0.12);
+            color: var(--vc-accent);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            position: relative;
+        }
+        .record-btn:hover { background: rgba(204,93,232,0.25); }
+        .record-btn.recording {
+            border-color: #ff6b6b;
+            background: rgba(255,107,107,0.15);
+            color: #ff6b6b;
+            animation: pulse-rec 1.2s ease-in-out infinite;
+        }
+        @keyframes pulse-rec {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,107,0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(255,107,107,0); }
+        }
+        .record-timer {
+            font-size: 28px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: var(--text-main);
+            letter-spacing: 2px;
+        }
+        .record-status {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+        .record-preview {
+            width: 100%;
+            display: none;
+        }
+
         /* Voice Management */
         .vm-filter-bar {
             display: flex;
@@ -1243,17 +1316,51 @@ In a familiar corner, a stranger gazes</textarea>
                             <p style="color:var(--text-secondary); font-size:14px;">上傳音頻，克隆出可重複使用的個人聲音</p>
                         </div>
 
-                        <!-- Step 1: Upload -->
+                        <!-- Step 1: Upload / Record -->
                         <div class="input-group">
-                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                            <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
                                 <span style="background:var(--vc-gradient); border-radius:50%; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; flex-shrink:0;">1</span>
-                                <label style="margin-bottom:0;">上傳音頻</label>
+                                <label style="margin-bottom:0;">取得音頻</label>
                             </div>
-                            <div class="upload-zone" id="studio-upload-zone" onclick="document.getElementById('studio-clone-file-input').click()">
-                                <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
-                                <div id="studio-upload-label">點擊或拖曳音頻至此（mp3 / m4a / wav，10 秒 ~ 5 分鐘，≤ 20 MB）</div>
+
+                            <!-- Source Tabs -->
+                            <div class="vc-source-tabs">
+                                <button class="vc-source-tab active" id="vc-tab-upload" onclick="vcSwitchSource('upload')">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" style="vertical-align:middle; margin-right:5px;"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z" fill="currentColor"/></svg>
+                                    上傳音頻
+                                </button>
+                                <button class="vc-source-tab" id="vc-tab-record" onclick="vcSwitchSource('record')">
+                                    <svg viewBox="0 0 24 24" width="14" height="14" style="vertical-align:middle; margin-right:5px;"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zm-1 3a1 1 0 0 1 2 0v8a1 1 0 0 1-2 0V4zM7 11a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V20h2v2H9v-2h2v-2.08A7 7 0 0 1 5 11h2z" fill="currentColor"/></svg>
+                                    立即錄音
+                                </button>
                             </div>
-                            <input type="file" id="studio-clone-file-input" accept=".mp3,.m4a,.wav" style="display:none;">
+
+                            <!-- Upload Panel -->
+                            <div id="vc-panel-upload">
+                                <div class="upload-zone" id="studio-upload-zone" onclick="document.getElementById('studio-clone-file-input').click()">
+                                    <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+                                    <div id="studio-upload-label">點擊或拖曳音頻至此（mp3 / m4a / wav，10 秒 ~ 5 分鐘，≤ 20 MB）</div>
+                                </div>
+                                <input type="file" id="studio-clone-file-input" accept=".mp3,.m4a,.wav" style="display:none;">
+                            </div>
+
+                            <!-- Record Panel -->
+                            <div id="vc-panel-record" style="display:none;">
+                                <div class="record-area">
+                                    <div class="record-timer" id="vc-record-timer">00:00</div>
+                                    <button class="record-btn" id="vc-record-btn" onclick="vcToggleRecord()">
+                                        <!-- Mic icon -->
+                                        <svg viewBox="0 0 24 24" width="28" height="28" id="vc-record-icon"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zm-1 3a1 1 0 0 1 2 0v8a1 1 0 0 1-2 0V4zM7 11a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V20h2v2H9v-2h2v-2.08A7 7 0 0 1 5 11h2z" fill="currentColor"/></svg>
+                                    </button>
+                                    <div class="record-status" id="vc-record-status">點擊麥克風開始錄音</div>
+                                    <div class="record-preview" id="vc-record-preview">
+                                        <p style="font-size:12px; color:var(--text-secondary); margin-bottom:8px; text-align:center;">錄音預覽</p>
+                                        <audio id="vc-record-audio" controls style="width:100%;"></audio>
+                                        <button id="vc-use-rec-btn" class="vc-source-tab active" style="margin-top:10px; width:100%;" onclick="vcUseRecording()">使用此錄音</button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <button id="studio-upload-clone-btn" class="generate-btn" style="margin-top:12px;" disabled>
                                 <span id="studio-upload-spinner" class="spinner" style="display:none;"></span>
                                 <span id="studio-upload-btn-text">上傳並取得 File ID</span>
@@ -1720,6 +1827,134 @@ In a familiar corner, a stranger gazes</textarea>
                 }, 5000);
             }
         });
+
+        // --- Voice Clone Source Switcher ---
+        function vcSwitchSource(src) {
+            document.getElementById('vc-tab-upload').classList.toggle('active', src === 'upload');
+            document.getElementById('vc-tab-record').classList.toggle('active', src === 'record');
+            document.getElementById('vc-panel-upload').style.display = src === 'upload' ? 'block' : 'none';
+            document.getElementById('vc-panel-record').style.display = src === 'record' ? 'block' : 'none';
+        }
+
+        // --- Recording Logic ---
+        let vcMediaRecorder = null;
+        let vcRecordChunks = [];
+        let vcRecordTimerInterval = null;
+        let vcRecordSeconds = 0;
+        let vcRecordingBlob = null;
+
+        async function vcToggleRecord() {
+            if (vcMediaRecorder && vcMediaRecorder.state === 'recording') {
+                vcMediaRecorder.stop();
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                vcRecordChunks = [];
+                vcRecordSeconds = 0;
+                vcRecordingBlob = null;
+                document.getElementById('vc-record-preview').style.display = 'none';
+
+                const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+                    ? 'audio/webm;codecs=opus'
+                    : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
+                        ? 'audio/ogg;codecs=opus'
+                        : 'audio/webm';
+
+                vcMediaRecorder = new MediaRecorder(stream, { mimeType });
+
+                vcMediaRecorder.ondataavailable = e => { if (e.data.size > 0) vcRecordChunks.push(e.data); };
+
+                vcMediaRecorder.onstop = () => {
+                    stream.getTracks().forEach(t => t.stop());
+                    clearInterval(vcRecordTimerInterval);
+
+                    vcRecordingBlob = new Blob(vcRecordChunks, { type: mimeType });
+                    const url = URL.createObjectURL(vcRecordingBlob);
+                    document.getElementById('vc-record-audio').src = url;
+                    document.getElementById('vc-record-preview').style.display = 'block';
+
+                    const btn = document.getElementById('vc-record-btn');
+                    btn.classList.remove('recording');
+                    // Restore mic icon
+                    document.getElementById('vc-record-icon').innerHTML = '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zm-1 3a1 1 0 0 1 2 0v8a1 1 0 0 1-2 0V4zM7 11a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.92V20h2v2H9v-2h2v-2.08A7 7 0 0 1 5 11h2z" fill="currentColor"/>';
+                    document.getElementById('vc-record-status').textContent = `錄音完成（${vcRecordSeconds} 秒）`;
+                };
+
+                vcMediaRecorder.start(100);
+                const btn = document.getElementById('vc-record-btn');
+                btn.classList.add('recording');
+                // Replace with stop/square icon
+                document.getElementById('vc-record-icon').innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>';
+                document.getElementById('vc-record-status').textContent = '錄音中…點擊停止';
+
+                vcRecordTimerInterval = setInterval(() => {
+                    vcRecordSeconds++;
+                    const m = String(Math.floor(vcRecordSeconds / 60)).padStart(2, '0');
+                    const s = String(vcRecordSeconds % 60).padStart(2, '0');
+                    document.getElementById('vc-record-timer').textContent = `${m}:${s}`;
+                    if (vcRecordSeconds >= 300) vcMediaRecorder.stop(); // 5 min max
+                }, 1000);
+
+            } catch (err) {
+                alert('無法存取麥克風：' + err.message);
+            }
+        }
+
+        async function vcBlobToWav(blob) {
+            const arrayBuffer = await blob.arrayBuffer();
+            const audioCtx = new AudioContext();
+            const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            await audioCtx.close();
+
+            const numCh = audioBuffer.numberOfChannels;
+            const sr = audioBuffer.sampleRate;
+            const len = audioBuffer.length;
+            const dataSize = len * numCh * 2;
+            const buf = new ArrayBuffer(44 + dataSize);
+            const v = new DataView(buf);
+
+            const ws = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+            ws(0, 'RIFF'); v.setUint32(4, 36 + dataSize, true);
+            ws(8, 'WAVE'); ws(12, 'fmt ');
+            v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+            v.setUint16(22, numCh, true); v.setUint32(24, sr, true);
+            v.setUint32(28, sr * numCh * 2, true); v.setUint16(32, numCh * 2, true);
+            v.setUint16(34, 16, true); ws(36, 'data');
+            v.setUint32(40, dataSize, true);
+
+            let off = 44;
+            for (let i = 0; i < len; i++) {
+                for (let ch = 0; ch < numCh; ch++) {
+                    const s = Math.max(-1, Math.min(1, audioBuffer.getChannelData(ch)[i]));
+                    v.setInt16(off, s < 0 ? s * 32768 : s * 32767, true);
+                    off += 2;
+                }
+            }
+            return new Blob([buf], { type: 'audio/wav' });
+        }
+
+        async function vcUseRecording() {
+            if (!vcRecordingBlob) return;
+            const btn = document.getElementById('vc-use-rec-btn');
+            btn.disabled = true;
+            btn.textContent = '轉換中…';
+            document.getElementById('vc-record-status').textContent = '正在轉換為 WAV 格式…';
+            document.getElementById('vc-record-status').style.color = 'var(--text-secondary)';
+            try {
+                const wavBlob = await vcBlobToWav(vcRecordingBlob);
+                studioSelectedCloneFile = new File([wavBlob], 'recording.wav', { type: 'audio/wav' });
+                document.getElementById('studio-upload-clone-btn').disabled = false;
+                document.getElementById('vc-record-status').textContent = '✓ 已選取錄音（WAV），點擊「上傳並取得 File ID」繼續';
+                document.getElementById('vc-record-status').style.color = 'var(--vc-accent)';
+            } catch (e) {
+                document.getElementById('vc-record-status').textContent = '轉換失敗：' + e.message;
+                document.getElementById('vc-record-status').style.color = '#ff6b6b';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '使用此錄音';
+            }
+        }
 
         // --- Voice Cloning Logic ---
         const studioCloneFileInput = document.getElementById('studio-clone-file-input');
