@@ -4,10 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案概述
 
-MiniMax AI Studio — 一個單頁應用程式 (SPA)，提供 MiniMax AI API 的 Web 介面，支援三大功能：
+MiniMax AI Studio — 一個單頁應用程式 (SPA)，提供 MiniMax AI API 的 Web 介面，支援五大功能：
 - **TTS（文字轉語音）**：呼叫 `/v1/t2a_v2`
-- **音樂生成**：呼叫 `/v1/music_generation`
-- **聲音管理**：列表、預覽、克隆、刪除自訂聲音（`/v1/get_voice`、`/v1/voice_clone`、`/v1/delete_voice`）
+- **聲音複製**：上傳音頻或錄音，呼叫 `/v1/voice_clone`
+- **聲音設計**：以文字描述生成新聲音，呼叫 `/v1/voice_design`
+- **聲音管理**：列表、預覽、刪除自訂聲音（`/v1/get_voice`、`/v1/delete_voice`）
+- **生成歷史**：使用 IndexedDB 儲存 TTS/聲音設計記錄
 
 ## 架構
 
@@ -25,27 +27,39 @@ package.json          # 依賴：express, cors, http-proxy-middleware
 # 安裝依賴
 npm install
 
-# 啟動代理伺服器（port 3001）
+# 啟動代理伺服器（預設 port 3001）
 npm start
-# 或
-node server.js
-
-# 直接開啟前端（不需伺服器，但有 CORS 限制）
-open minimax_studio.html
+# 或指定埠號
+PORT=8080 npm start
 ```
 
 ## 前端程式碼結構（minimax_studio.html）
 
-所有 JavaScript 在 `<script>` 區塊內，主要函式：
+所有 JavaScript 在 `<script>` 區塊內（約第 1622 行開始），主要函式：
 
 | 函式 | 功能 |
 |------|------|
-| `switchTab(tabName)` | 切換 TTS / Music / Voices 分頁 |
-| `ttsInsertText()` / 主 async 區塊 | TTS 生成，呼叫 t2a_v2 |
-| `musicInsertTag()` / 主 async 區塊 | 音樂生成 |
+| `switchTab(tabName)` | 切換分頁 |
+| `toggleSection(id)` | 展開/收合設定區塊 |
+| `ttsInsertText(text)` | 插入範例文字到 TTS |
+| `musicInsertTag(tag)` | 插入音樂生成標籤 |
+| `vcSwitchSource(src)` | 切換聲音複製來源（upload/record） |
+| `vcToggleRecord()` | 錄音開始/停止（使用 MediaRecorder API） |
+| `vcBlobToWav(blob)` | 將錄音 blob 轉換為 WAV 格式 |
 | `vmFetchVoices()` | 取得聲音列表 |
-| `vmPreviewVoice()` | 預覽聲音 |
-| `vmDeleteVoice()` | 刪除聲音 |
-| 聲音克隆 async 區塊 | 上傳檔案 → 克隆聲音 |
+| `vmSetFilter(type)` | 設定聲音篩選條件 |
+| `vmPreviewVoice(voiceId, idx, lang)` | 預覽聲音 |
+| `vmDeleteVoice(voiceId, voiceType, btn)` | 刪除聲音 |
+| `historyOpenDB()` | 開啟 IndexedDB 連線 |
+| `historySave(type, label, blob, filename)` | 儲存生成記錄 |
+| `historyGetAll()` | 取得所有歷史記錄 |
+| `historyDeleteItem(id, btn)` | 刪除單筆記錄 |
+| `vdApplyVoice()` / `vdCopyVoiceId()` | 套用/複製聲音設計結果 |
 
-CSS 使用 CSS 變數管理三個分頁的主題色（`--tts-accent`、`--music-accent`、`--voices-accent`）。
+CSS 主題色變數（`--*-accent`、`--*-gradient`）：
+- `tts`（語音合成，藍色）
+- `music`（音樂生成，粉紅色）
+- `voices`（聲音管理，綠色）
+- `vd`（聲音設計，橙色）
+- `vc`（聲音複製，紫色）
+- `history`（生成歷史，淺藍色）
