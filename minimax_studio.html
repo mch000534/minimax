@@ -1323,16 +1323,6 @@
                             </div>
                             <div id="dialog-table-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
                         </div>
-
-                        <div id="dialog-progress" style="display: none; margin-top: 20px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <span id="dialog-progress-text" style="color: var(--text-secondary);">準備生成...</span>
-                                <span id="dialog-progress-count" style="font-size: 12px; color: var(--dialog-accent);">0 / 0</span>
-                            </div>
-                            <div style="background: var(--input-bg); height: 6px; border-radius: 3px; margin-top: 8px; overflow: hidden;">
-                                <div id="dialog-progress-bar" style="background: var(--dialog-gradient); height: 100%; width: 0%; transition: width 0.3s;"></div>
-                            </div>
-                        </div>
                     </div>
 
                     <div class="fixed-bottom-panel">
@@ -1426,6 +1416,17 @@
                             💡 <strong style="color: var(--dialog-accent);">提示</strong><br>
                             解析 JSON後，為每個角色選擇音色，然後生成完整對話音檔。結果會自動存入生成歷史。
                         </p>
+                    </div>
+
+                    <!-- 生成進度 -->
+                    <div id="dialog-progress" style="display: none; margin-top: 15px; padding: 12px; background: var(--input-bg); border-radius: 8px; border: 1px solid var(--border-color);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span id="dialog-progress-text" style="color: var(--text-secondary); font-size: 13px;">準備生成...</span>
+                            <span id="dialog-progress-count" style="font-size: 12px; color: var(--dialog-accent); font-weight: 500;">0 / 0</span>
+                        </div>
+                        <div style="background: var(--border-color); height: 6px; border-radius: 3px; overflow: hidden;">
+                            <div id="dialog-progress-bar" style="background: var(--dialog-gradient); height: 100%; width: 0%; transition: width 0.3s;"></div>
+                        </div>
                     </div>
 
                     <button id="dialog-btn" class="generate-btn" style="margin-top: auto;">
@@ -2897,24 +2898,22 @@ In a familiar corner, a stranger gazes</textarea>
             <option value="custom">自訂 (手動輸入...)</option>
         `;
 
-        function dialogFormatJson() {
+        window.dialogFormatJson = function() {
             const textarea = document.getElementById('dialog-input');
             const jsonStr = textarea.value.trim();
             if (!jsonStr) return;
             try {
                 const data = JSON.parse(jsonStr);
                 textarea.value = JSON.stringify(data, null, 2);
-            } catch (e) {
-                // If parse fails, leave as-is
-            }
+            } catch (e) {}
         }
 
         // Auto-format on paste
         document.getElementById('dialog-input').addEventListener('paste', (e) => {
-            setTimeout(() => dialogFormatJson(), 10);
+            setTimeout(() => window.dialogFormatJson(), 10);
         });
 
-        function dialogLoadSample() {
+        window.dialogLoadSample = function() {
             const sampleData = [
   { "speaker": "aoede", "text": "(humming) 大家好，歡迎收聽『科學快報』Podcast 節目！我係小科。" },
   { "speaker": "puck", "text": "我係大明。今日係2 0 2 6年4月18日，我哋要傾一個非常跨界嘅話題——當冷冰冰嘅算法遇到深奧嘅哲學，會擦出點樣嘅火花呢？" },
@@ -2986,7 +2985,7 @@ In a familiar corner, a stranger gazes</textarea>
                             ${dialogParsedData.speakers.map(sp => `<option value="${sp}" ${sp === item.speaker ? 'selected' : ''}>${sp}</option>`).join('')}
                             <option value="__new__">+ 新角色</option>
                         </select>
-                        <button class="dialog-row-generate" data-index="${idx}" style="background: var(--dialog-gradient); border: none; color: white; cursor: pointer; padding: 4px 10px; font-size: 12px; border-radius: 4px; margin-left: 8px;">生成</button>
+                        <button class="dialog-row-generate" data-index="${idx}" data-state="ready" title="生成" style="background: var(--dialog-gradient); border: none; color: white; cursor: pointer; padding: 4px 8px; font-size: 14px; border-radius: 4px; margin-left: 8px; display: flex; align-items: center; justify-content: center; min-width: 28px;"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
                         <button class="dialog-row-delete" data-index="${idx}" style="background: transparent; border: none; color: #ff6b6b; cursor: pointer; padding: 4px 8px; font-size: 14px; margin-left: auto;">✕</button>
                     </div>
                     <input type="text" class="dialog-row-text" data-index="${idx}" value="${item.text.replace(/"/g, '&quot;')}"style="width: 100%; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 6px; padding: 10px; font-size: 13px;">
@@ -3053,7 +3052,7 @@ In a familiar corner, a stranger gazes</textarea>
 
             container.querySelectorAll('.dialog-row-generate').forEach(btn => {
                 btn.addEventListener('click', (e) => {
-                    const idx = parseInt(e.target.dataset.index);
+                    const idx = parseInt(e.currentTarget.dataset.index);
                     dialogGenerateRow(idx);
                 });
             });
@@ -3094,8 +3093,9 @@ In a familiar corner, a stranger gazes</textarea>
             const downloadEl = document.getElementById(`dialog-download-${idx}`);
 
             btn.disabled = true;
-            btn.textContent = '生成中...';
-            btn.style.opacity = '0.7';
+            btn.dataset.state = 'loading';
+            btn.innerHTML = '<svg class="spinner-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="animation: spin 1s linear infinite;"><path d="M12 4V2C6.48 2 2 6.48 2 12s4.48 10 10 10v-2c-4.42 0-8-3.58-8-8s3.58-8 8-8z"/></svg>';
+            btn.title = '生成中...';
 
             const model = document.getElementById('dialog-model').value;
             const speed = parseFloat(document.getElementById('dialog-speed').value);
@@ -3151,8 +3151,10 @@ In a familiar corner, a stranger gazes</textarea>
                 // Save to history
                 historySave('dialog', `${speaker}: ${text.substring(0, 30)}...`, outputBlob, `dialog_${idx + 1}_${speaker}.${outputFormat}`);
 
-                btn.textContent = '已生成';
-                btn.style.opacity = '1';
+                btn.dataset.state = 'generated';
+                btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
+                btn.title = '重新生成';
+                btn.disabled = false;
 
                 // Show merge result section if any audio exists
                 if (Object.keys(dialogGeneratedAudios).length > 0) {
@@ -3161,9 +3163,10 @@ In a familiar corner, a stranger gazes</textarea>
 
             } catch (e) {
                 alert('生成失敗：' + e.message);
-                btn.textContent = '生成';
+                btn.dataset.state = 'ready';
+                btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+                btn.title = '生成';
                 btn.disabled = false;
-                btn.style.opacity = '1';
             }
         }
 
@@ -3222,12 +3225,6 @@ In a familiar corner, a stranger gazes</textarea>
             dialogParsedData.dialogs = newData;
         }
 
-        function dialogAddRow() {
-            const defaultSpeaker = dialogParsedData.speakers[0] || 'speaker';
-            dialogParsedData.dialogs.push({ speaker: defaultSpeaker, text: '' });
-            dialogRenderTable();
-        }
-
         function dialogDeleteRow(idx) {
             if (dialogParsedData.dialogs.length <= 1) {
                 alert('至少保留一行');
@@ -3251,15 +3248,7 @@ In a familiar corner, a stranger gazes</textarea>
             }, 5000);
         }
 
-        function dialogUndoDelete() {
-            if (!dialogDeletedItem) return;
-            dialogParsedData.dialogs.splice(dialogDeletedItem.index, 0, dialogDeletedItem.item);
-            dialogDeletedItem = null;
-            document.getElementById('dialog-undo-bar').style.display = 'none';
-            dialogRenderTable();
-        }
-
-        async function dialogMergeAndDownload() {
+        window.dialogMergeAndDownload = async function() {
             if (Object.keys(dialogGeneratedAudios).length === 0) {
                 alert('沒有已生成的音檔');
                 return;
@@ -3299,18 +3288,48 @@ In a familiar corner, a stranger gazes</textarea>
             }
         }
 
-        function dialogExportJson() {
+        window.dialogExportJson = function() {
+            if (!dialogParsedData) {
+                alert('請先解析 JSON');
+                return;
+            }
             const json = JSON.stringify(dialogParsedData.dialogs, null, 2);
-            document.getElementById('dialog-input').value = json;
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `dialog_${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
         }
 
-        function dialogBackToJson() {
-            dialogExportJson();
+        window.dialogBackToJson = function() {
+            if (!dialogParsedData) {
+                alert('請先解析 JSON');
+                return;
+            }
+            const json = JSON.stringify(dialogParsedData.dialogs, null, 2);
+            document.getElementById('dialog-input').value = json;
             document.getElementById('dialog-table-section').style.display = 'none';
             document.getElementById('dialog-input-section').style.display = 'flex';
         }
 
-        function dialogParseJson() {
+        window.dialogAddRow = function() {
+            if (!dialogParsedData) return;
+            const defaultSpeaker = dialogParsedData.speakers[0] || 'speaker';
+            dialogParsedData.dialogs.push({ speaker: defaultSpeaker, text: '' });
+            dialogRenderTable();
+        }
+
+        window.dialogUndoDelete = function() {
+            if (!dialogDeletedItem) return;
+            dialogParsedData.dialogs.splice(dialogDeletedItem.index, 0, dialogDeletedItem.item);
+            dialogDeletedItem = null;
+            document.getElementById('dialog-undo-bar').style.display = 'none';
+            dialogRenderTable();
+        }
+
+        window.dialogParseJson = function() {
             const jsonStr = document.getElementById('dialog-input').value.trim();
             const statusEl = document.getElementById('dialog-status');
 
