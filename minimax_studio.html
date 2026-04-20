@@ -1330,12 +1330,18 @@
                             <label style="color: var(--dialog-accent); font-weight: 600; margin-bottom: 10px; display: block;">生成結果</label>
                             <p id="dialog-info" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;"></p>
                             <audio id="dialog-player" controls></audio>
-                            <a id="dialog-download" href="#" style="display: block; text-align: center; margin-top: 10px; color: var(--dialog-accent); font-size: 13px;">下載完整音檔</a>
+                            <div style="display: flex; justify-content: center; gap: 15px; margin-top: 10px;">
+                                <a id="dialog-download" href="#" style="color: var(--dialog-accent); font-size: 13px;">下載完整音檔</a>
+                                <a id="dialog-srt-link" href="#" style="display: none; color: var(--dialog-accent); font-size: 13px;" onclick="dialogDownloadSrt(); return false;">下載字幕</a>
+                            </div>
                         </div>
                         <div id="dialog-merge-result" style="display: none; padding: 12px; background: var(--input-bg); border-radius: 8px; margin-bottom: 10px;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <span style="color: var(--dialog-accent); font-size: 13px;">逐段生成完成，可合併下載完整音檔</span>
-                                <button id="dialog-merge-btn" class="tool-btn" onclick="dialogMergeAndDownload()" style="font-size: 12px;">合併下載</button>
+                                <div style="display: flex; gap: 8px;">
+                                    <button id="dialog-merge-btn" class="tool-btn" onclick="dialogMergeAndDownload()" style="font-size: 12px;">合併下載</button>
+                                    <button id="dialog-download-srt-btn" class="tool-btn" onclick="dialogDownloadSrt()" style="font-size: 12px; display: none;">下載字幕</button>
+                                </div>
                             </div>
                         </div>
                         <div class="status-message" id="dialog-status">請先解析 JSON 並設定音色</div>
@@ -3255,6 +3261,7 @@ In a familiar corner, a stranger gazes</textarea>
             }
 
             const btn = document.getElementById('dialog-merge-btn');
+            const srtBtn = document.getElementById('dialog-download-srt-btn');
             btn.disabled = true;
             btn.textContent = '合併中...';
 
@@ -3266,7 +3273,15 @@ In a familiar corner, a stranger gazes</textarea>
                 const gap = parseFloat(document.getElementById('dialog-gap').value) || 0.5;
 
                 // Merge (always outputs WAV for best quality)
-                const mergedBlob = await mergeAudioBlobs(blobs, gap);
+                const result = await mergeAudioBlobs(blobs, gap);
+                const mergedBlob = result.blob;
+                const buffers = result.buffers;
+
+                // Generate SRT content
+                dialogLastSrtContent = generateSrtContent(buffers, dialogParsedData.dialogs, gap);
+
+                // Show download SRT button
+                srtBtn.style.display = 'inline-block';
 
                 // Download
                 const url = URL.createObjectURL(mergedBlob);
@@ -3417,6 +3432,47 @@ In a familiar corner, a stranger gazes</textarea>
             return new Blob([buf], { type: 'audio/wav' });
         }
 
+        // SRT subtitle generation helper functions
+        let dialogLastSrtContent = null;
+        let dialogLastBuffers = null;
+
+        function formatSrtTime(seconds) {
+            const hrs = Math.floor(seconds / 3600);
+            const mins = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            const ms = Math.floor((seconds % 1) * 1000);
+            return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')},${ms.toString().padStart(3, '0')}`;
+        }
+
+        function generateSrtContent(buffers, dialogs, gapSeconds) {
+            let srt = '';
+            let currentTime = 0;
+            for (let i = 0; i < buffers.length; i++) {
+                const duration = buffers[i].duration;
+                const startTime = currentTime;
+                const endTime = currentTime + duration;
+                srt += `${i + 1}\n`;
+                srt += `${formatSrtTime(startTime)} --> ${formatSrtTime(endTime)}\n`;
+                srt += `${dialogs[i].text}\n\n`;
+                currentTime = endTime + gapSeconds;
+            }
+            return srt;
+        }
+
+        window.dialogDownloadSrt = function() {
+            if (!dialogLastSrtContent) {
+                alert('請先合併音檔');
+                return;
+            }
+            const blob = new Blob([dialogLastSrtContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `dialog_subtitles_${Date.now()}.srt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        };
+
         async function mergeAudioBlobs(blobs, gapSeconds = 0) {
             const audioCtx = new AudioContext();
             const buffers = await Promise.all(
@@ -3445,7 +3501,7 @@ In a familiar corner, a stranger gazes</textarea>
             }
 
             await audioCtx.close();
-            return audioBufferToWav(outputBuffer);
+            return { blob: audioBufferToWav(outputBuffer), buffers };
         }
 
         // Dialog generation button handler
@@ -3574,7 +3630,11 @@ In a familiar corner, a stranger gazes</textarea>
                     const gap = parseFloat(document.getElementById('dialog-gap').value);
 
                     // Merge audio blobs
-                    dialogAudioBlob = await mergeAudioBlobs(audioBlobs, gap);
+                    const mergeResult = await mergeAudioBlobs(audioBlobs, gap);
+                    dialogAudioBlob = mergeResult.blob;
+
+                    // Generate SRT content
+                    dialogLastSrtContent = generateSrtContent(mergeResult.buffers, dialogParsedData.dialogs, gap);
 
                     const url = URL.createObjectURL(dialogAudioBlob);
                     const player = document.getElementById('dialog-player');
@@ -3585,6 +3645,9 @@ In a familiar corner, a stranger gazes</textarea>
                     const downloadLink = document.getElementById('dialog-download');
                     downloadLink.href = url;
                     downloadLink.download = `dialog_${Date.now()}.wav`;
+
+                    // Show SRT download button in result section
+                    document.getElementById('dialog-srt-link').style.display = 'inline';
 
                     document.getElementById('dialog-info').textContent = `共 ${dialogParsedData.dialogs.length} 段對話，間隔 ${gap} 秒`;
 
