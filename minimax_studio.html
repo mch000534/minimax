@@ -925,7 +925,7 @@
                     <path
                         d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z" />
                 </svg>
-                <span>語音合成 (TTS)</span>
+                <span>語音合成</span>
             </div>
 
             <div class="nav-item" data-tab="dialog" onclick="switchTab('dialog')">
@@ -977,8 +977,12 @@
 
             <div class="api-section">
                 <label class="api-label">Global API Key</label>
-                <input type="password" id="global-api-key" class="api-key-input" placeholder="sk-..."
-                    value="">
+                <div style="display: flex; gap: 8px;">
+                    <input type="password" id="global-api-key" class="api-key-input" placeholder="sk-..."
+                        style="flex: 1;">
+                    <button id="clear-api-key" class="tool-btn" style="padding: 8px 10px; font-size: 12px;"
+                        title="清除 API Key">清除</button>
+                </div>
             </div>
         </div>
 
@@ -1011,8 +1015,24 @@
                                     <option value="(chuckle)">Chuckle (輕笑)</option>
                                     <option value="(coughs)">Coughs (咳嗽)</option>
                                     <option value="(clear-throat)">Clear Throat (清喉嚨)</option>
+                                    <option value="(groans)">Groans (呻吟)</option>
+                                    <option value="(breath)">Breath (呼吸)</option>
+                                    <option value="(pant)">Pant (喘氣)</option>
+                                    <option value="(inhale)">Inhale (吸氣)</option>
+                                    <option value="(exhale)">Exhale (呼氣)</option>
+                                    <option value="(gasps)">Gasps (驚嘆)</option>
+                                    <option value="(sniffs)">Sniffs (嗅聞)</option>
                                     <option value="(sighs)">Sighs (嘆氣)</option>
-                                    <!-- ... truncated list for brevity, but can add all if needed ... -->
+                                    <option value="(snorts)">Snorts (哼聲)</option>
+                                    <option value="(burps)">Burps (打嗝)</option>
+                                    <option value="(lip-smacking)">Lip Smacking (抿嘴)</option>
+                                    <option value="(humming)">Humming (哼唱)</option>
+                                    <option value="(hissing)">Hissing (嘶嘶聲)</option>
+                                    <option value="(emm)">Emm (嗯)</option>
+                                    <option value="(whistles)">Whistles (吹口哨)</option>
+                                    <option value="(sneezes)">Sneezes (打噴嚏)</option>
+                                    <option value="(crying)">Crying (哭泣)</option>
+                                    <option value="(applause)">Applause (掌聲)</option>
                                 </select>
                             </div>
 
@@ -1284,6 +1304,7 @@
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                                     <label style="margin-bottom: 0;">JSON 對話內容</label>
                                     <div style="display: flex; gap: 8px;">
+                                        <button class="tool-btn" onclick="dialogCopyPrompt()" style="font-size: 12px;">複製提示詞</button>
                                         <button class="tool-btn" onclick="dialogFormatJson()" style="font-size: 12px;">格式化</button>
                                         <button class="tool-btn" onclick="dialogLoadSample()" style="font-size: 12px;">載入範例</button>
                                     </div>
@@ -1295,12 +1316,10 @@
 ]'></textarea>
                             </div>
 
-                            <button id="dialog-parse-btn" class="tool-btn" style="width: 100%; margin-bottom: 20px;" onclick="dialogParseJson()">
+                            <button id="dialog-parse-btn" class="tool-btn" style="width: 100%; margin-bottom: 20px; background: var(--dialog-gradient); color: #fff; font-weight: 600;" onclick="dialogParseJson()">
                                 解析 JSON
                             </button>
                         </div>
-                            解析 JSON
-                        </button>
 
                         <div id="dialog-table-section" style="display: none;">
                             <!-- 角色音色配對區 -->
@@ -1344,7 +1363,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="status-message" id="dialog-status">請先解析 JSON 並設定音色</div>
+                        <div class="status-message" id="dialog-status"></div>
                     </div>
                 </div>
 
@@ -2919,6 +2938,55 @@ In a familiar corner, a stranger gazes</textarea>
             setTimeout(() => window.dialogFormatJson(), 10);
         });
 
+        // Real-time status update
+        function updateDialogStatus() {
+            const jsonStr = document.getElementById('dialog-input').value.trim();
+            const statusEl = document.getElementById('dialog-status');
+
+            if (!jsonStr) {
+                statusEl.textContent = '請輸入 JSON 對話內容';
+                statusEl.style.color = 'var(--text-secondary)';
+                return;
+            }
+
+            try {
+                const data = JSON.parse(jsonStr);
+                if (!Array.isArray(data)) {
+                    statusEl.textContent = '❌ 格式錯誤：需為陣列格式';
+                    statusEl.style.color = '#ff6b6b';
+                    return;
+                }
+                if (data.length === 0) {
+                    statusEl.textContent = '❌ JSON 內容為空';
+                    statusEl.style.color = '#ff6b6b';
+                    return;
+                }
+
+                // Validate structure
+                for (const item of data) {
+                    if (!item.speaker || !item.text) {
+                        statusEl.textContent = '❌ 格式錯誤：每項需含 speaker 和 text';
+                        statusEl.style.color = '#ff6b6b';
+                        return;
+                    }
+                }
+
+                const speakers = [...new Set(data.map(item => item.speaker))];
+                const totalChars = data.reduce((sum, item) => sum + item.text.length, 0);
+                statusEl.textContent = `✓ 預覽：${data.length} 段對話 | ${speakers.length} 位角色 (${speakers.join(', ')}) | ${totalChars} 字`;
+                statusEl.style.color = 'var(--dialog-accent)';
+
+            } catch (e) {
+                statusEl.textContent = `❌ JSON 解析錯誤：${e.message}`;
+                statusEl.style.color = '#ff6b6b';
+            }
+        }
+
+        document.getElementById('dialog-input').addEventListener('input', updateDialogStatus);
+
+        // Initial status
+        updateDialogStatus();
+
         window.dialogLoadSample = function() {
             const sampleData = [
   { "speaker": "aoede", "text": "(humming) 大家好，歡迎收聽『科學快報』Podcast 節目！我係小科。" },
@@ -2942,6 +3010,51 @@ In a familiar corner, a stranger gazes</textarea>
   { "speaker": "aoede", "text": "拜拜！ (applause)" }
 ];
             document.getElementById('dialog-input').value = JSON.stringify(sampleData, null, 2);
+        }
+
+        window.dialogCopyPrompt = function() {
+            const prompt = `請生成一段 Podcast 或對話形式的 JSON 內容，格式如下：
+
+\`\`\`json
+[
+  { "speaker": "角色名稱1", "text": "對話內容1" },
+  { "speaker": "角色名稱2", "text": "對話內容2" },
+  ...
+]
+\`\`\`
+
+要求：
+1. **speaker**: 使用英文簡短名稱（如 aoede, puck, host, guest 等）
+2. **text**: 自然流暢的對話內容，可包含語氣詞標記：
+   - (laughs), (chuckle), (coughs), (clear-throat), (groans), (breath), (pant), (inhale), (exhale), (gasps), (sniffs), (sighs), (snorts), (burps), (lip-smacking), (humming), (hissing), (emm), (whistles), (sneezes), (crying), (applause)
+3. 對話長度建議 10-30 行，內容連貫有邏輯
+4. 可使用粵語、中文或英文撰寫
+
+範例：
+\`\`\`json
+[
+  { "speaker": "aoede", "text": "大家好，歡迎收聽今日節目！" },
+  { "speaker": "puck", "text": "(chuckle) 今日要同大家講一個好有趣嘅題目。" }
+]
+\`\`\`
+
+請根據以下主題生成對話 JSON：
+[在此填入你的主題]`;
+
+            navigator.clipboard.writeText(prompt).then(() => {
+                alert('提示詞已複製到剪貼板！\n可貼上到 ChatGPT、Claude 等 LLM 使用。');
+            }).catch(err => {
+                // Fallback: create textarea and copy
+                const textarea = document.createElement('textarea');
+                textarea.value = prompt;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                alert('提示詞已複製到剪貼板！');
+            });
         }
 
         // --- Table Editing Functions ---
@@ -3038,6 +3151,7 @@ In a familiar corner, a stranger gazes</textarea>
                         }
                     } else {
                         dialogParsedData.dialogs[idx].speaker = e.target.value;
+                        updateDialogTableStatus();
                     }
                 });
             });
@@ -3046,6 +3160,7 @@ In a familiar corner, a stranger gazes</textarea>
                 inp.addEventListener('input', (e) => {
                     const idx = parseInt(e.target.dataset.index);
                     dialogParsedData.dialogs[idx].text = e.target.value;
+                    updateDialogTableStatus();
                 });
             });
 
@@ -3062,6 +3177,19 @@ In a familiar corner, a stranger gazes</textarea>
                     dialogGenerateRow(idx);
                 });
             });
+
+            // Update status for table mode
+            updateDialogTableStatus();
+        }
+
+        // Update status in table mode
+        function updateDialogTableStatus() {
+            if (!dialogParsedData) return;
+            const statusEl = document.getElementById('dialog-status');
+            const speakers = [...new Set(dialogParsedData.dialogs.map(item => item.speaker))];
+            const totalChars = dialogParsedData.dialogs.reduce((sum, item) => sum + item.text.length, 0);
+            statusEl.textContent = `✓ ${dialogParsedData.dialogs.length} 段對話 | ${speakers.length} 位角色 (${speakers.join(', ')}) | ${totalChars} 字`;
+            statusEl.style.color = 'var(--dialog-accent)';
         }
 
         // Generate single row audio
@@ -3696,6 +3824,23 @@ In a familiar corner, a stranger gazes</textarea>
         });
 
         // Init
+        // Load API Key from localStorage
+        const savedApiKey = localStorage.getItem('minimax_api_key');
+        if (savedApiKey) {
+            document.getElementById('global-api-key').value = savedApiKey;
+        }
+
+        // Save API Key to localStorage on input
+        document.getElementById('global-api-key').addEventListener('input', (e) => {
+            localStorage.setItem('minimax_api_key', e.target.value);
+        });
+
+        // Clear API Key
+        document.getElementById('clear-api-key').addEventListener('click', () => {
+            document.getElementById('global-api-key').value = '';
+            localStorage.removeItem('minimax_api_key');
+        });
+
         ttsModelSelect.dispatchEvent(new Event('change'));
     </script>
 </body>
