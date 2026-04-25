@@ -1131,8 +1131,11 @@
                             </optgroup>
                             <option value="custom">自訂 (手動輸入...)</option>
                         </select>
-                        <input type="text" id="tts-custom-voice" placeholder="請輸入 Voice ID..."
+                        <input type="text" id="tts-custom-voice" placeholder="請輸入或選擇 Voice ID..." list="datalist-custom-voices"
                             style="display:none; margin-top:10px; width: 100%; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 8px; padding: 10px; outline: none;">
+                        <datalist id="datalist-custom-voices"></datalist>
+                        <button id="tts-preview-btn" style="margin-top:8px; padding:6px 14px; background:var(--tts-gradient); border:none; color:#fff; border-radius:6px; cursor:pointer; font-size:12px;">試聽</button>
+                        <audio id="tts-preview-audio" controls style="display:none; margin-top:8px; width:100%; height:32px;"></audio>
                     </div>
 
                     <div class="setting-item">
@@ -1400,6 +1403,15 @@
                             <input type="range" id="dialog-gap" min="0" max="2" step="0.1" value="0.5">
                             <span class="range-value" id="dialog-gap-val">0.5</span>
                         </div>
+                    </div>
+
+                    <div class="setting-item" style="display:flex; align-items:center; gap:10px;">
+                        <label class="input-group label" style="margin:0;">音量均衡<span style="color: var(--text-secondary); font-size: 11px; margin-left: 4px;">（合併時統一各段音量）</span></label>
+                        <label style="position:relative; display:inline-block; width:40px; height:22px; cursor:pointer;">
+                            <input type="checkbox" id="dialog-normalize" checked style="opacity:0; width:0; height:0;">
+                            <span id="dialog-normalize-track" style="position:absolute; top:0; left:0; right:0; bottom:0; background:var(--dialog-accent); border-radius:11px; transition:background 0.2s;"></span>
+                            <span id="dialog-normalize-thumb" style="position:absolute; top:2px; left:20px; width:18px; height:18px; background:#fff; border-radius:50%; transition:left 0.2s;"></span>
+                        </label>
                     </div>
 
                     <div class="setting-item">
@@ -1867,6 +1879,34 @@ In a familiar corner, a stranger gazes</textarea>
             header.classList.toggle('active');
         }
 
+        // Preview text by language boost value
+        const PREVIEW_TEXT = {
+            'auto': '你好，這是語音預覽試聽，感謝收聽。',
+            'Chinese,Yue': '你好，我係廣東話聲音預覽，多謝收聽。',
+            'Chinese': '你好，这是普通话声音预览，感谢收听。',
+            'English': 'Hello, this is a voice preview. Thank you for listening.',
+            'Portuguese': 'Olá, esta é uma pré-visualização de voz. Obrigado por ouvir.',
+            'Arabic': 'مرحبا، هذا معاينة صوتية. شكرا لاستماعك.',
+            'Russian': 'Здравствуйте, это предпрослушивание голоса. Спасибо за внимание.',
+            'Spanish': 'Hola, esta es una vista previa de voz. Gracias por escuchar.',
+            'French': 'Bonjour, ceci est un aperçu vocal. Merci de votre écoute.',
+            'German': 'Hallo, dies ist eine Sprachvorschau. Vielen Dank fürs Zuhören.',
+            'Turkish': 'Merhaba, bu bir ses önizlemesidir. Dinlediğiniz için teşekkürler.',
+            'Dutch': 'Hallo, dit is een voorbeeld van de stem. Bedankt voor het luisteren.',
+            'Ukrainian': 'Привіт, це попередній перегляд голосу. Дякую за увагу.',
+            'Vietnamese': 'Xin chào, đây là bản xem trước giọng nói. Cảm ơn bạn đã lắng nghe.',
+            'Indonesian': 'Halo, ini adalah pratinjau suara. Terima kasih telah mendengarkan.',
+            'Japanese': 'こんにちは、これは音声プレビューです。お聴きいただきありがとうございます。',
+            'Italian': 'Ciao, questa è un\'anteprima vocale. Grazie per l\'ascolto.',
+            'Korean': '안녕하세요, 이것은 음성 미리보기입니다. 들어주셔서 감사합니다.',
+            'Thai': 'สวัสดีค่ะ นี่คือตัวอย่างเสียง ขอบคุณที่รับฟัง',
+            'Polish': 'Witaj, to jest podgląd głosu. Dziękuję za słuchanie.'
+        };
+
+        function getPreviewText(boost) {
+            return PREVIEW_TEXT[boost] || PREVIEW_TEXT['auto'];
+        }
+
         function hexToUint8Array(hexString) {
             if (hexString.length % 2 !== 0) {
                 console.error('Invalid hex string');
@@ -1899,7 +1939,61 @@ In a familiar corner, a stranger gazes</textarea>
         // Toggle Custom Voice
         ttsVoiceSelect.addEventListener('change', () => {
             ttsCustomVoice.style.display = (ttsVoiceSelect.value === 'custom') ? 'block' : 'none';
+            if (ttsVoiceSelect.value === 'custom' && vmAllVoices.voice_cloning.length === 0 && vmAllVoices.voice_generation.length === 0 && vmAllVoices.system_voice.length === 0) {
+                vmFetchVoices();
+            }
         });
+
+        // TTS Preview Voice
+        const ttsPreviewBtn = document.getElementById('tts-preview-btn');
+        const ttsPreviewAudio = document.getElementById('tts-preview-audio');
+
+        async function ttsPreviewVoice() {
+            const apiKey = document.getElementById('global-api-key').value;
+            if (!apiKey) { alert('請先輸入 API Key'); return; }
+
+            let voiceId = ttsVoiceSelect.value;
+            if (voiceId === 'custom') voiceId = ttsCustomVoice.value.trim();
+            if (!voiceId) { alert('請先選擇或輸入 Voice ID'); return; }
+
+            const languageBoost = document.getElementById('tts-language-boost').value;
+            const previewText = getPreviewText(languageBoost);
+
+            ttsPreviewBtn.disabled = true;
+            ttsPreviewBtn.textContent = '載入中...';
+
+            try {
+                const resp = await fetch('https://api.minimax.io/v1/t2a_v2', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+                    body: JSON.stringify({
+                        model: ttsModelSelect.value,
+                        text: previewText,
+                        stream: false,
+                        voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 },
+                        audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
+                        language_boost: languageBoost,
+                        output_format: 'hex'
+                    })
+                });
+                const result = await resp.json();
+                if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
+
+                const hex = result.data.audio;
+                const bytes = hexToUint8Array(hex);
+                if (ttsPreviewAudio.src) URL.revokeObjectURL(ttsPreviewAudio.src);
+                ttsPreviewAudio.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp3' }));
+                ttsPreviewAudio.style.display = 'block';
+                ttsPreviewAudio.play();
+            } catch (e) {
+                alert('試聽失敗：' + e.message);
+            } finally {
+                ttsPreviewBtn.disabled = false;
+                ttsPreviewBtn.textContent = '試聽';
+            }
+        }
+
+        ttsPreviewBtn.addEventListener('click', ttsPreviewVoice);
 
         // Sync Sliders (removed displays to save space in implementation plan, but can add back if needed or just use logic)
         // Since I removed the span displays in the HTML above to simplify, I will just take values directly.
@@ -2469,6 +2563,31 @@ In a familiar corner, a stranger gazes</textarea>
         let vmCurrentFilter = 'all';
         let vmAllVoices = { system_voice: [], voice_cloning: [], voice_generation: [] };
 
+        // Update datalist for custom voice inputs (TTS + Dialog)
+        function updateCustomVoiceDatalists() {
+            const options = [];
+            // 複製 → 生成 → 系統
+            const order = [
+                { list: vmAllVoices.voice_cloning, label: '複製' },
+                { list: vmAllVoices.voice_generation, label: '生成' },
+                { list: vmAllVoices.system_voice, label: '系統' }
+            ];
+            for (const { list, label } of order) {
+                for (const v of list) {
+                    const name = v.voice_name ? ` (${v.voice_name})` : '';
+                    options.push(`<option value="${v.voice_id}">[${label}] ${v.voice_id}${name}</option>`);
+                }
+            }
+            const html = options.join('');
+            // TTS datalist
+            const ttsDl = document.getElementById('datalist-custom-voices');
+            if (ttsDl) ttsDl.innerHTML = html;
+            // Dialog datalists (one per speaker)
+            document.querySelectorAll('[id^="datalist-dialog-custom-voice-"]').forEach(dl => {
+                dl.innerHTML = html;
+            });
+        }
+
         function vmSetFilter(type) {
             vmCurrentFilter = type;
             document.querySelectorAll('.vm-tab').forEach(t => t.classList.toggle('active', t.dataset.type === type));
@@ -2506,6 +2625,7 @@ In a familiar corner, a stranger gazes</textarea>
                 statusEl.style.color = '#51cf66';
 
                 vmRenderList();
+                updateCustomVoiceDatalists();
             } catch (e) {
                 statusEl.textContent = '載入失敗：' + e.message;
                 statusEl.style.color = '#ff6b6b';
@@ -3066,17 +3186,24 @@ In a familiar corner, a stranger gazes</textarea>
         function dialogRenderVoiceMapping() {
             const container = document.getElementById('dialog-voice-mapping-container');
             container.innerHTML = dialogParsedData.speakers.map(sp => `
-                <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--card-bg); border-radius: 6px;">
-                    <label style="font-weight: 500; color: var(--dialog-accent); min-width: 80px;">${sp}</label>
-                    <select id="dialog-voice-${sp}" style="min-width: 150px; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 6px; padding: 6px 8px; font-size: 13px;">
-                        ${dialogVoiceOptions}
-                    </select>
+                <div style="padding: 8px 10px; background: var(--card-bg); border-radius: 6px;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <label style="font-weight: 500; color: var(--dialog-accent); min-width: 80px;">${sp}</label>
+                        <select id="dialog-voice-${sp}" style="min-width: 150px; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 6px; padding: 6px 8px; font-size: 13px;">
+                            ${dialogVoiceOptions}
+                        </select>
+                        <input type="text" id="dialog-custom-voice-${sp}" placeholder="請輸入或選擇 Voice ID..." list="datalist-dialog-custom-voice-${sp}" style="display:none; flex:1; min-width:120px; background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 6px; padding: 6px 8px; font-size: 13px; outline: none;">
+                        <datalist id="datalist-dialog-custom-voice-${sp}"></datalist>
+                        <button class="dialog-preview-btn" data-speaker="${sp}" style="padding:5px 10px; background:var(--dialog-gradient); border:none; color:#fff; border-radius:5px; cursor:pointer; font-size:11px; white-space:nowrap;">試聽</button>
+                    </div>
+                    <audio id="dialog-preview-audio-${sp}" controls style="display:none; margin-top:6px; width:100%; height:28px;"></audio>
                 </div>
             `).join('');
 
-            // Set default values
+            // Set default values and bind events
             dialogParsedData.speakers.forEach(sp => {
                 const sel = document.getElementById(`dialog-voice-${sp}`);
+                const customInput = document.getElementById(`dialog-custom-voice-${sp}`);
                 if (sp.toLowerCase().includes('aoede') || sp.toLowerCase().includes('female') || sp.toLowerCase().includes('f')) {
                     sel.value = 'Cantonese_CuteGirl';
                     dialogSpeakerMap[sp] = 'Cantonese_CuteGirl';
@@ -3088,9 +3215,78 @@ In a familiar corner, a stranger gazes</textarea>
                     dialogSpeakerMap[sp] = 'Cantonese_CuteGirl';
                 }
                 sel.addEventListener('change', (e) => {
-                    dialogSpeakerMap[sp] = e.target.value;
+                    if (e.target.value === 'custom') {
+                        customInput.style.display = 'block';
+                        customInput.focus();
+                        dialogSpeakerMap[sp] = 'custom';
+                        if (vmAllVoices.voice_cloning.length === 0 && vmAllVoices.voice_generation.length === 0 && vmAllVoices.system_voice.length === 0) {
+                            vmFetchVoices();
+                        }
+                    } else {
+                        customInput.style.display = 'none';
+                        dialogSpeakerMap[sp] = e.target.value;
+                    }
+                });
+                customInput.addEventListener('input', (e) => {
+                    dialogSpeakerMap[sp] = e.target.value.trim() || 'custom';
                 });
             });
+
+            // Bind preview buttons
+            container.querySelectorAll('.dialog-preview-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const sp = btn.dataset.speaker;
+                    const apiKey = document.getElementById('global-api-key').value;
+                    if (!apiKey) { alert('請先輸入 API Key'); return; }
+
+                    const sel = document.getElementById(`dialog-voice-${sp}`);
+                    let voiceId = sel.value;
+                    if (voiceId === 'custom') {
+                        const customInput = document.getElementById(`dialog-custom-voice-${sp}`);
+                        voiceId = customInput ? customInput.value.trim() : '';
+                    }
+                    if (!voiceId || voiceId === 'custom') { alert('請先選擇或輸入 Voice ID'); return; }
+
+                    const languageBoost = document.getElementById('dialog-language-boost').value;
+                    const previewText = getPreviewText(languageBoost);
+
+                    btn.disabled = true;
+                    btn.textContent = '載入中...';
+
+                    try {
+                        const resp = await fetch('https://api.minimax.io/v1/t2a_v2', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+                            body: JSON.stringify({
+                                model: document.getElementById('dialog-model').value,
+                                text: previewText,
+                                stream: false,
+                                voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 },
+                                audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
+                                language_boost: languageBoost,
+                                output_format: 'hex'
+                            })
+                        });
+                        const result = await resp.json();
+                        if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
+
+                        const bytes = hexToUint8Array(result.data.audio);
+                        const audioEl = document.getElementById(`dialog-preview-audio-${sp}`);
+                        if (audioEl.src) URL.revokeObjectURL(audioEl.src);
+                        audioEl.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp3' }));
+                        audioEl.style.display = 'block';
+                        audioEl.play();
+                    } catch (e) {
+                        alert('試聽失敗：' + e.message);
+                    } finally {
+                        btn.disabled = false;
+                        btn.textContent = '試聽';
+                    }
+                });
+            });
+
+            // Populate datalists with current voice data
+            updateCustomVoiceDatalists();
         }
 
         function dialogRenderTable() {
@@ -3208,8 +3404,14 @@ In a familiar corner, a stranger gazes</textarea>
             // Sync speaker map
             dialogParsedData.speakers.forEach(sp => {
                 const sel = document.getElementById(`dialog-voice-${sp}`);
-                if (sel && sel.value && sel.value !== 'custom') {
-                    dialogSpeakerMap[sp] = sel.value;
+                const customInput = document.getElementById(`dialog-custom-voice-${sp}`);
+                if (sel) {
+                    if (sel.value === 'custom') {
+                        const customVal = customInput ? customInput.value.trim() : '';
+                        dialogSpeakerMap[sp] = customVal || 'custom';
+                    } else {
+                        dialogSpeakerMap[sp] = sel.value;
+                    }
                 }
             });
 
@@ -3401,7 +3603,7 @@ In a familiar corner, a stranger gazes</textarea>
                 const gap = parseFloat(document.getElementById('dialog-gap').value) || 0.5;
 
                 // Merge (always outputs WAV for best quality)
-                const result = await mergeAudioBlobs(blobs, gap);
+                const result = await mergeAudioBlobs(blobs, gap, document.getElementById('dialog-normalize').checked);
                 const mergedBlob = result.blob;
                 const buffers = result.buffers;
 
@@ -3601,11 +3803,50 @@ In a familiar corner, a stranger gazes</textarea>
             URL.revokeObjectURL(url);
         };
 
-        async function mergeAudioBlobs(blobs, gapSeconds = 0) {
+        function normalizeAudioBuffer(buffer) {
+            // Calculate RMS (root mean square) of all channels
+            let sumSq = 0;
+            let sampleCount = 0;
+            for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+                const data = buffer.getChannelData(ch);
+                for (let i = 0; i < data.length; i++) {
+                    sumSq += data[i] * data[i];
+                }
+                sampleCount += data.length;
+            }
+            const rms = Math.sqrt(sumSq / sampleCount);
+            if (rms < 1e-6) return buffer; // Silence, skip
+
+            // Target RMS level (-3 dB ≈ 0.707 of full scale)
+            const targetRms = 0.08;
+            const gain = Math.min(targetRms / rms, 10); // Cap gain at 10x to avoid extreme amplification
+
+            // Apply gain
+            const newBuffer = new AudioBuffer({
+                numberOfChannels: buffer.numberOfChannels,
+                length: buffer.length,
+                sampleRate: buffer.sampleRate
+            });
+            for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+                const src = buffer.getChannelData(ch);
+                const dst = newBuffer.getChannelData(ch);
+                for (let i = 0; i < src.length; i++) {
+                    dst[i] = Math.max(-1, Math.min(1, src[i] * gain)); // Clamp to [-1, 1]
+                }
+            }
+            return newBuffer;
+        }
+
+        async function mergeAudioBlobs(blobs, gapSeconds = 0, normalize = true) {
             const audioCtx = new AudioContext();
-            const buffers = await Promise.all(
+            let buffers = await Promise.all(
                 blobs.map(blob => blob.arrayBuffer().then(ab => audioCtx.decodeAudioData(ab)))
             );
+
+            // Normalize volume across segments
+            if (normalize) {
+                buffers = buffers.map(buf => normalizeAudioBuffer(buf));
+            }
 
             // Calculate gap samples
             const gapSamples = gapSeconds > 0 ? Math.floor(gapSeconds * audioCtx.sampleRate) : 0;
@@ -3648,8 +3889,14 @@ In a familiar corner, a stranger gazes</textarea>
             // Sync dialogSpeakerMap from voice mapping selects
             dialogParsedData.speakers.forEach(sp => {
                 const sel = document.getElementById(`dialog-voice-${sp}`);
-                if (sel && sel.value && sel.value !== 'custom') {
-                    dialogSpeakerMap[sp] = sel.value;
+                const customInput = document.getElementById(`dialog-custom-voice-${sp}`);
+                if (sel) {
+                    if (sel.value === 'custom') {
+                        const customVal = customInput ? customInput.value.trim() : '';
+                        dialogSpeakerMap[sp] = customVal || 'custom';
+                    } else {
+                        dialogSpeakerMap[sp] = sel.value;
+                    }
                 }
             });
 
@@ -3758,7 +4005,7 @@ In a familiar corner, a stranger gazes</textarea>
                     const gap = parseFloat(document.getElementById('dialog-gap').value);
 
                     // Merge audio blobs
-                    const mergeResult = await mergeAudioBlobs(audioBlobs, gap);
+                    const mergeResult = await mergeAudioBlobs(audioBlobs, gap, document.getElementById('dialog-normalize').checked);
                     dialogAudioBlob = mergeResult.blob;
 
                     // Generate SRT content
@@ -3822,6 +4069,18 @@ In a familiar corner, a stranger gazes</textarea>
                 valEl.textContent = el.value;
             }
         });
+
+        // Normalize toggle
+        const dialogNormalize = document.getElementById('dialog-normalize');
+        const dialogNormTrack = document.getElementById('dialog-normalize-track');
+        const dialogNormThumb = document.getElementById('dialog-normalize-thumb');
+        function updateNormalizeToggle() {
+            const on = dialogNormalize.checked;
+            dialogNormTrack.style.background = on ? 'var(--dialog-accent)' : '#555';
+            dialogNormThumb.style.left = on ? '20px' : '2px';
+        }
+        dialogNormalize.addEventListener('change', updateNormalizeToggle);
+        updateNormalizeToggle();
 
         // Init
         // Load API Key from localStorage
