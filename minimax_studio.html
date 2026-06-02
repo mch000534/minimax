@@ -570,6 +570,9 @@
                             <h1>音樂生成 Music</h1>
                             <p style="color: var(--text-secondary); font-size: 14px;">輸入歌詞與描述， AI 為你譜寫樂章</p>
                         </div>
+                        <div style="padding:8px 14px; margin:0 0 16px 0; border-radius:8px; background:rgba(255,170,0,0.1); border:1px solid rgba(255,170,0,0.3); color:#ffb347; font-size:13px;">
+                            此功能使用 DMXAPI 非官方代理，請在「設定」頁填入 DMXAPI Key。僅支援 Music-2.5 模型。每次使用成本約 ¥0.9。
+                        </div>
 
                         <div class="input-group">
                             <label>音樂描述 (Prompt)</label>
@@ -628,7 +631,7 @@ In a familiar corner, a stranger gazes</textarea>
                         <label class="input-group label">模型</label>
                         <select id="music-model" onchange="musicOnModelChange()">
                             <option value="music-2.5" selected>Music-2.5</option>
-                            <option value="music-2.5+">Music-2.5+</option>
+                            <!-- <option value="music-2.5+">Music-2.5+</option> -->
                         </select>
                     </div>
 
