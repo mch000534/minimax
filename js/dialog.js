@@ -3,12 +3,17 @@
 import {
     state,
     hexToUint8Array,
-    getApiKey,
     historySave,
     audioBufferToWav,
     getPreviewText,
     switchTab,
-    updateCustomVoiceDatalists
+    updateCustomVoiceDatalists,
+    callMinimax,
+    ttsResolveAudio,
+    ttsBuildOfficialPayload,
+    ttsTransformForProvider,
+    isDmxapiSupportedModel,
+    getCurrentProvider,
 } from './shared.js';
 
 // ─── Module-scoped Variables ────────────────────────────────────────────────────
@@ -303,8 +308,6 @@ function dialogRenderVoiceMapping() {
     container.querySelectorAll('.dialog-preview-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
             const sp = btn.dataset.speaker;
-            const apiKey = getApiKey();
-            if (!apiKey) { alert('請先輸入 API Key'); return; }
 
             const sel = document.getElementById(`dialog-voice-${sp}`);
             let voiceId = sel.value;
@@ -314,6 +317,12 @@ function dialogRenderVoiceMapping() {
             }
             if (!voiceId || voiceId === 'custom') { alert('請先選擇或輸入 Voice ID'); return; }
 
+            const model = document.getElementById('dialog-model').value;
+            if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
+                alert(`DMXAPI 不支援模型 ${model}`);
+                return;
+            }
+
             const languageBoost = document.getElementById('dialog-language-boost').value;
             const previewText = getPreviewText(languageBoost);
 
@@ -321,26 +330,25 @@ function dialogRenderVoiceMapping() {
             btn.textContent = '載入中...';
 
             try {
-                const resp = await fetch('https://api.minimax.io/v1/t2a_v2', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                    body: JSON.stringify({
-                        model: document.getElementById('dialog-model').value,
-                        text: previewText,
-                        stream: false,
-                        voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 },
-                        audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
-                        language_boost: languageBoost,
-                        output_format: 'hex'
-                    })
+                const payload = ttsBuildOfficialPayload({
+                    model,
+                    text: previewText,
+                    voiceId,
+                    speed: 1,
+                    vol: 1,
+                    audioFormat: 'mp3',
+                    languageBoost,
                 });
-                const result = await resp.json();
-                if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
-
-                const bytes = hexToUint8Array(result.data.audio);
+                const result = await callMinimax({
+                    officialPath: '/t2a_v2',
+                    body: payload,
+                    transformBody: ttsTransformForProvider,
+                    rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
+                });
+                const { blob } = await ttsResolveAudio(result, 'mp3');
                 const audioEl = document.getElementById(`dialog-preview-audio-${sp}`);
                 if (audioEl.src) URL.revokeObjectURL(audioEl.src);
-                audioEl.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp3' }));
+                audioEl.src = URL.createObjectURL(blob);
                 audioEl.style.display = 'block';
                 audioEl.play();
             } catch (e) {
@@ -455,12 +463,6 @@ function updateDialogTableStatus() {
 }
 
 async function dialogGenerateRow(idx) {
-    const apiKey = getApiKey();
-    if (!apiKey) {
-        alert('請輸入 API Key');
-        return;
-    }
-
     if (!dialogParsedData || !dialogParsedData.dialogs[idx]) {
         alert('無效的對話索引');
         return;
@@ -503,28 +505,32 @@ async function dialogGenerateRow(idx) {
     const languageBoost = document.getElementById('dialog-language-boost').value;
     const outputFormat = document.getElementById('dialog-format').value;
 
+    if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
+        alert(`DMXAPI 不支援模型 ${model}`);
+        btn.dataset.state = 'ready';
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+        btn.title = '生成';
+        btn.disabled = false;
+        return;
+    }
+
     try {
-        const response = await fetch("https://api.minimax.io/v1/t2a_v2", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-            body: JSON.stringify({
-                model,
-                text,
-                stream: false,
-                voice_setting: { voice_id: voiceId, speed, vol: 1, pitch: 0 },
-                audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
-                language_boost: languageBoost,
-                output_format: 'hex'
-            })
+        const payload = ttsBuildOfficialPayload({
+            model,
+            text,
+            voiceId,
+            speed,
+            vol: 1,
+            audioFormat: 'mp3',
+            languageBoost,
         });
-
-        const result = await response.json();
-        if (result.base_resp && result.base_resp.status_code !== 0) {
-            throw new Error(result.base_resp.status_msg);
-        }
-
-        const audioBytes = hexToUint8Array(result.data.audio);
-        const mp3Blob = new Blob([audioBytes], { type: 'audio/mp3' });
+        const result = await callMinimax({
+            officialPath: '/t2a_v2',
+            body: payload,
+            transformBody: ttsTransformForProvider,
+            rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
+        });
+        const { blob: mp3Blob } = await ttsResolveAudio(result, 'mp3');
 
         // Convert to WAV if needed
         let outputBlob = mp3Blob;
@@ -550,7 +556,7 @@ async function dialogGenerateRow(idx) {
         audioRow.style.display = 'block';
 
         // Save to history
-        historySave('dialog', `${speaker}: ${text.substring(0, 30)}...`, outputBlob, `dialog_${idx + 1}_${speaker}.${outputFormat}`);
+        await historySave('dialog', `${speaker}: ${text.substring(0, 30)}...`, outputBlob, `dialog_${idx + 1}_${speaker}.${outputFormat}`);
 
         btn.dataset.state = 'generated';
         btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
@@ -793,7 +799,10 @@ window.dialogMergeAndDownload = async function() {
         URL.revokeObjectURL(url);
 
         const historyLabel = `對話合成 (${dialogParsedData.speakers.join(', ')})`;
-        historySave('dialog', historyLabel, mergedBlob, `dialog_merged_${Date.now()}.wav`);
+        await historySave('dialog', historyLabel, mergedBlob, `dialog_merged_${Date.now()}.wav`);
+
+        const srtBlob = new Blob([dialogLastSrtContent], { type: 'text/plain;charset=utf-8' });
+        await historySave('dialog', `${historyLabel} 字幕`, srtBlob, `dialog_subtitles_${Date.now()}.srt`);
 
     } catch (e) {
         alert('合併失敗：' + e.message);
@@ -850,12 +859,6 @@ export function init() {
             return;
         }
 
-        const apiKey = getApiKey();
-        if (!apiKey) {
-            alert('請輸入 API Key');
-            return;
-        }
-
         // Sync dialogSpeakerMap from voice mapping selects
         dialogParsedData.speakers.forEach(sp => {
             const sel = document.getElementById(`dialog-voice-${sp}`);
@@ -889,13 +892,18 @@ export function init() {
         const statusEl = document.getElementById('dialog-status');
         const resultEl = document.getElementById('dialog-result');
 
+        const model = document.getElementById('dialog-model').value;
+        if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
+            alert(`DMXAPI 不支援模型 ${model}`);
+            return;
+        }
+
         btn.disabled = true;
         spinner.style.display = 'inline-block';
         btnText.textContent = '生成中...';
         progressEl.style.display = 'block';
         statusEl.textContent = '';
 
-        const model = document.getElementById('dialog-model').value;
         const speed = parseFloat(document.getElementById('dialog-speed').value);
         const languageBoost = document.getElementById('dialog-language-boost').value;
 
@@ -911,27 +919,22 @@ export function init() {
                 progressBar.style.width = `${((i + 1) / dialogParsedData.dialogs.length) * 100}%`;
                 progressText.textContent = `生成：${speaker} - "${text.substring(0, 30)}${text.length > 30 ? '...' : ''}"`;
 
-                const response = await fetch("https://api.minimax.io/v1/t2a_v2", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-                    body: JSON.stringify({
-                        model,
-                        text,
-                        stream: false,
-                        voice_setting: { voice_id: voiceId, speed, vol: 1, pitch: 0 },
-                        audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
-                        language_boost: languageBoost,
-                        output_format: 'hex'
-                    })
+                const payload = ttsBuildOfficialPayload({
+                    model,
+                    text,
+                    voiceId,
+                    speed,
+                    vol: 1,
+                    audioFormat: 'mp3',
+                    languageBoost,
                 });
-
-                const result = await response.json();
-                if (result.base_resp && result.base_resp.status_code !== 0) {
-                    throw new Error(`API Error (${speaker}): ${result.base_resp.status_msg}`);
-                }
-
-                const audioBytes = hexToUint8Array(result.data.audio);
-                const mp3Blob = new Blob([audioBytes], { type: 'audio/mp3' });
+                const result = await callMinimax({
+                    officialPath: '/t2a_v2',
+                    body: payload,
+                    transformBody: ttsTransformForProvider,
+                    rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
+                });
+                const { blob: mp3Blob } = await ttsResolveAudio(result, 'mp3');
                 audioBlobs.push(mp3Blob);
 
                 const outputFormat = document.getElementById('dialog-format').value;
@@ -962,6 +965,7 @@ export function init() {
                         audioEl.src = url;
                         downloadEl.href = url;
                         downloadEl.download = `dialog_${i + 1}_${speaker}.${outputFormat}`;
+                        await historySave('dialog', `${speaker}: ${text.substring(0, 30)}...`, outputBlob, `dialog_${i + 1}_${speaker}.${outputFormat}`);
                     }
                 }
             }
@@ -996,12 +1000,28 @@ export function init() {
                 statusEl.style.color = 'var(--dialog-accent)';
 
                 const historyLabel = `對話合成 (${dialogParsedData.speakers.join(', ')})`;
-                historySave('dialog', historyLabel, dialogAudioBlob, `dialog_${Date.now()}.wav`);
+                await historySave('dialog', historyLabel, dialogAudioBlob, `dialog_${Date.now()}.wav`);
+
+                const srtBlob = new Blob([dialogLastSrtContent], { type: 'text/plain;charset=utf-8' });
+                await historySave('dialog', `${historyLabel} 字幕`, srtBlob, `dialog_subtitles_${Date.now()}.srt`);
             } else {
+                progressText.textContent = '合併音檔中...';
+                const gap = parseFloat(document.getElementById('dialog-gap').value) || 0.5;
+                const mergeResult = await mergeAudioBlobs(audioBlobs, gap, document.getElementById('dialog-normalize').checked);
+                dialogAudioBlob = mergeResult.blob;
+                dialogLastSrtContent = generateSrtContent(mergeResult.buffers, dialogParsedData.dialogs, gap);
+                dialogLastBuffers = mergeResult.buffers;
+
+                document.getElementById('dialog-download-srt-btn').style.display = 'inline-block';
                 resultEl.style.display = 'none';
                 document.getElementById('dialog-merge-result').style.display = 'block';
                 statusEl.textContent = '逐段生成完成！每段可獨立播放/下載';
                 statusEl.style.color = 'var(--dialog-accent)';
+
+                const historyLabel = `對話合成 (${dialogParsedData.speakers.join(', ')})`;
+                await historySave('dialog', historyLabel, dialogAudioBlob, `dialog_merged_${Date.now()}.wav`);
+                const srtBlob = new Blob([dialogLastSrtContent], { type: 'text/plain;charset=utf-8' });
+                await historySave('dialog', `${historyLabel} 字幕`, srtBlob, `dialog_subtitles_${Date.now()}.srt`);
             }
 
         } catch (e) {

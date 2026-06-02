@@ -1,6 +1,6 @@
 // voice-clone.js — Voice Clone module for MiniMax AI Studio SPA
 
-import { state, getApiKey, switchTab } from './shared.js';
+import { state, switchTab, callMinimax, getCurrentProvider } from './shared.js';
 
 // ─── Recording state (module-scoped) ─────────────────────────────────────────
 
@@ -169,8 +169,6 @@ export function init() {
 
     // Upload button click
     studioUploadBtn.addEventListener('click', async () => {
-        const apiKey = getApiKey();
-        if (!apiKey) { alert('請先輸入 API Key'); return; }
         if (!studioSelectedCloneFile) { alert('請先選擇音頻檔案'); return; }
 
         const studioUploadSpinner = document.getElementById('studio-upload-spinner');
@@ -194,14 +192,12 @@ export function init() {
             formData.append('purpose', 'voice_clone');
             formData.append('file', studioSelectedCloneFile);
 
-            const response = await fetch('https://api.minimax.io/v1/files/upload', {
-                method: 'POST',
-                headers: { 'Authorization': 'Bearer ' + apiKey },
-                body: formData
+            const { data: result } = await callMinimax({
+                officialPath: '/files/upload',
+                dmxapiPath: '/files/upload',
+                body: formData,
             });
 
-            const result = await response.json();
-            if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
             if (!result.file || !result.file.file_id) throw new Error('未取得 File ID');
 
             const fileId = result.file.file_id.toString();
@@ -215,7 +211,6 @@ export function init() {
             vcStatus.style.color = 'var(--vc-accent)';
 
             studioCreateBtn.onclick = async () => {
-                const apiKey = getApiKey();
                 const voiceIdName = document.getElementById('studio-clone-voice-id-name').value.trim();
                 if (!voiceIdName) { alert('請填寫聲音名稱'); return; }
                 if (!/^[a-zA-Z][a-zA-Z0-9_]{7,255}$/.test(voiceIdName)) {
@@ -227,23 +222,40 @@ export function init() {
                 studioCreateBtnText.textContent = '建立中...';
 
                 try {
-                    const cloneResp = await fetch('https://api.minimax.io/v1/voice_clone', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                        body: JSON.stringify({
+                    const model = document.getElementById('vc-model').value;
+                    const providerId = getCurrentProvider();
+                    let cloneBody;
+                    if (providerId === 'dmxapi') {
+                        cloneBody = {
+                            model: 'minimax-clone-lastversion',
+                            input: [parseInt(fileId)],
+                            voice_id: voiceIdName,
+                            need_noise_reduction: false,
+                            need_volume_normalization: false,
+                        };
+                    } else {
+                        cloneBody = {
                             file_id: parseInt(fileId),
                             voice_id: voiceIdName,
                             text: '你好，這是我的聲音複製測試。',
-                            model: document.getElementById('vc-model').value
-                        })
-                    });
-                    const cloneResult = await cloneResp.json();
-                    if (cloneResult.base_resp && cloneResult.base_resp.status_code !== 0) {
-                        throw new Error(cloneResult.base_resp.status_msg);
+                            model,
+                        };
                     }
 
-                    if (cloneResult.demo_audio) {
-                        document.getElementById('studio-clone-demo-audio').src = cloneResult.demo_audio;
+                    const { data: cloneOuter } = await callMinimax({
+                        officialPath: '/voice_clone',
+                        dmxapiPath: '/responses',
+                        body: cloneBody,
+                    });
+                    console.debug('[voice_clone] raw response:', cloneOuter);
+
+                    const cloneResult = (cloneOuter && cloneOuter.data && typeof cloneOuter.data === 'object')
+                        ? { ...cloneOuter.data, ...(cloneOuter.demo_audio ? { demo_audio: cloneOuter.demo_audio } : {}) }
+                        : (cloneOuter || {});
+                    const demoAudio = cloneResult.demo_audio || (cloneOuter && cloneOuter.demo_audio);
+
+                    if (demoAudio) {
+                        document.getElementById('studio-clone-demo-audio').src = demoAudio;
                         document.getElementById('studio-clone-demo-area').style.display = 'block';
                     }
 

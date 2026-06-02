@@ -1,4 +1,6 @@
-import { state, hexToUint8Array, getApiKey, switchTab, getPreviewText, updateCustomVoiceDatalists } from './shared.js';
+import { state, hexToUint8Array, switchTab, getPreviewText, updateCustomVoiceDatalists,
+    callMinimax, getCurrentProvider, warnIfUnsupported, isDmxapiSupportedModel,
+    ttsBuildOfficialPayload, ttsTransformForProvider, ttsResolveAudio } from './shared.js';
 
 let vmCurrentFilter = 'all';
 
@@ -9,6 +11,12 @@ export function init() {
     window.vmPreviewVoice = vmPreviewVoice;
     window.vmDeleteVoice = vmDeleteVoice;
     window.vmUseVoice = vmUseVoice;
+
+    // Initial provider check + listen for changes
+    warnIfUnsupported('voice_management', 'vm-provider-warning');
+    window.addEventListener('minimax-provider-change', () => {
+        warnIfUnsupported('voice_management', 'vm-provider-warning');
+    });
 }
 
 function vmSetFilter(type) {
@@ -18,8 +26,10 @@ function vmSetFilter(type) {
 }
 
 async function vmFetchVoices() {
-    const apiKey = getApiKey();
-    if (!apiKey) { alert('請先輸入 API Key'); return; }
+    if (getCurrentProvider() === 'dmxapi') {
+        alert('聲音管理（get_voice）僅官方 API 支援，請切換 API 來源');
+        return;
+    }
 
     const btn = document.getElementById('vm-refresh-btn');
     const spinner = document.getElementById('vm-refresh-spinner');
@@ -31,13 +41,10 @@ async function vmFetchVoices() {
     statusEl.style.color = 'var(--text-secondary)';
 
     try {
-        const resp = await fetch('https://api.minimax.io/v1/get_voice', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-            body: JSON.stringify({ voice_type: 'all' })
+        const { data } = await callMinimax({
+            officialPath: '/get_voice',
+            body: { voice_type: 'all' },
         });
-        const data = await resp.json();
-        if (data.base_resp && data.base_resp.status_code !== 0) throw new Error(data.base_resp.status_msg);
 
         state.vmAllVoices.system_voice = data.system_voice || [];
         state.vmAllVoices.voice_cloning = data.voice_cloning || [];
@@ -121,10 +128,14 @@ const VM_PREVIEW_LANG = {
 };
 
 async function vmPreviewVoice(voiceId, idx, lang) {
-    const apiKey = getApiKey();
-    if (!apiKey) { alert('請先輸入 API Key'); return; }
-
     const { text, boost, label } = VM_PREVIEW_LANG[lang];
+    const model = document.getElementById('tts-model').value;
+
+    if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
+        alert(`DMXAPI 不支援模型 ${model}，請切換 speech-2.6 或 speech-2.8`);
+        return;
+    }
+
     const btn = document.getElementById(`vm-prev-btn-${idx}-${lang}`);
     const audioEl = document.getElementById(`vm-audio-${idx}`);
     const audioRow = document.getElementById(`vm-audio-row-${idx}`);
@@ -137,27 +148,24 @@ async function vmPreviewVoice(voiceId, idx, lang) {
     btn.textContent = '…';
 
     try {
-        const resp = await fetch('https://api.minimax.io/v1/t2a_v2', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-            body: JSON.stringify({
-                model: document.getElementById('tts-model').value,
-                text,
-                stream: false,
-                voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 },
-                audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
-                language_boost: boost,
-                output_format: 'hex'
-            })
+        const payload = ttsBuildOfficialPayload({
+            model,
+            text,
+            voiceId,
+            speed: 1,
+            vol: 1,
+            audioFormat: 'mp3',
+            languageBoost: boost,
         });
-        const result = await resp.json();
-        if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
-
-        const hex = result.data.audio;
-        const bytes = new Uint8Array(hex.length / 2);
-        for (let i = 0; i < hex.length; i += 2) bytes[i / 2] = parseInt(hex.substr(i, 2), 16);
+        const result = await callMinimax({
+            officialPath: '/t2a_v2',
+            body: payload,
+            transformBody: ttsTransformForProvider,
+            rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
+        });
+        const { blob } = await ttsResolveAudio(result, 'mp3');
         if (audioEl.src) URL.revokeObjectURL(audioEl.src);
-        audioEl.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp3' }));
+        audioEl.src = URL.createObjectURL(blob);
         audioRow.style.display = 'block';
         audioEl.play();
     } catch (e) {
@@ -180,18 +188,19 @@ function vmUseVoice(voiceId) {
 async function vmDeleteVoice(voiceId, voiceType, btn) {
     if (!confirm(`確定要刪除聲音「${voiceId}」？\n⚠️ 刪除後無法復原，且此 voice_id 不可再使用。`)) return;
 
-    const apiKey = getApiKey();
+    if (getCurrentProvider() === 'dmxapi') {
+        alert('刪除聲音僅官方 API 支援，請切換 API 來源');
+        return;
+    }
+
     btn.disabled = true;
     btn.textContent = '刪除中...';
 
     try {
-        const resp = await fetch('https://api.minimax.io/v1/delete_voice', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-            body: JSON.stringify({ voice_type: voiceType, voice_id: voiceId })
+        await callMinimax({
+            officialPath: '/delete_voice',
+            body: { voice_type: voiceType, voice_id: voiceId },
         });
-        const data = await resp.json();
-        if (data.base_resp && data.base_resp.status_code !== 0) throw new Error(data.base_resp.status_msg);
 
         // Remove from local cache and re-render
         if (voiceType === 'voice_cloning') {

@@ -32,10 +32,10 @@ export function init() {
                 const req = db.transaction('history', 'readwrite')
                     .objectStore('history')
                     .add({ type, label, blob, filename, timestamp: Date.now() });
-                req.onsuccess = resolve;
+                req.onsuccess = () => resolve();
                 req.onerror = () => reject(req.error);
             });
-        } catch (e) { console.warn('歷史儲存失敗', e); }
+        } catch (e) { console.warn('[history] 儲存失敗', e); }
     }
 
     async function historyGetAll() {
@@ -92,24 +92,34 @@ export function init() {
             return;
         }
         document.getElementById('history-count').textContent = `共 ${items.length} 筆`;
-        list.innerHTML = items.map(item => {
+        const html = await Promise.all(items.map(async item => {
             const t = HISTORY_TYPE_MAP[item.type] || { label: item.type, color: 'var(--text-secondary)' };
             const date = new Date(item.timestamp).toLocaleString('zh-TW');
             const url = URL.createObjectURL(item.blob);
             const ext = item.filename.split('.').pop().toUpperCase();
+            const isSrt = ext === 'SRT';
+            let preview = '';
+            if (isSrt) {
+                const text = await item.blob.text();
+                const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                preview = `<pre style="background:var(--input-bg); padding:10px; border-radius:6px; font-size:12px; max-height:150px; overflow:auto; margin:8px 0; white-space:pre-wrap; color:var(--text-secondary);">${escaped}</pre>`;
+            } else {
+                preview = `<audio controls src="${url}" style="width:100%; margin:8px 0;"></audio>`;
+            }
             return `<div class="history-card" data-id="${item.id}">
                 <div class="history-card-header">
                     <span class="history-badge" style="background:${t.color}22; color:${t.color}; border:1px solid ${t.color}44;">${t.label}</span>
                     <span class="history-label" title="${item.label}">${item.label}</span>
                     <span class="history-time">${date}</span>
                 </div>
-                <audio controls src="${url}" style="width:100%; margin:8px 0;"></audio>
+                ${preview}
                 <div style="display:flex; gap:8px;">
                     <a href="${url}" download="${item.filename}" class="history-dl-btn">↓ 下載 ${ext}</a>
                     <button class="history-del-btn" onclick="historyDeleteItem(${item.id}, this)">刪除</button>
                 </div>
             </div>`;
-        }).join('');
+        }));
+        list.innerHTML = html.join('');
     }
 
     // Expose to window for cross-module access and inline onclick handlers

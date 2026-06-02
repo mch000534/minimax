@@ -1,4 +1,4 @@
-import { hexToUint8Array, getApiKey, historySave } from './shared.js';
+import { hexToUint8Array, historySave, callMinimax, getCurrentProvider, streamSseHexAudio } from './shared.js';
 
 export function init() {
     const musicBtn = document.getElementById('music-btn');
@@ -53,10 +53,13 @@ export function init() {
     };
 
     musicBtn.addEventListener('click', async () => {
-        const apiKey = getApiKey();
-        if (!apiKey) { alert('請輸入 Global API Key'); return; }
-
         const model = document.getElementById('music-model').value;
+        const providerId = getCurrentProvider();
+        if (providerId === 'dmxapi' && model !== 'music-2.5') {
+            alert(`DMXAPI 目前僅支援 music-2.5，請切換模型或 API 來源`);
+            return;
+        }
+
         const isInstrumental = document.getElementById('music-instrumental').checked;
         const lyricsOptimizer = document.getElementById('music-lyrics-optimizer').checked;
         const lyrics = document.getElementById('music-lyrics').value.trim();
@@ -75,60 +78,129 @@ export function init() {
         musicStatus.style.transition = 'opacity 0.5s';
         musicStatus.style.opacity = '1';
 
-        const payload = {
+        const audioSetting = {
+            sample_rate: parseInt(document.getElementById('music-sample-rate').value),
+            bitrate: parseInt(document.getElementById('music-bitrate').value),
+            format: document.getElementById('music-format').value
+        };
+
+        // Official-shape body (for api.minimax.io/v1/music_generation)
+        const body = {
             model,
             stream: false,
             output_format: 'hex',
-            audio_setting: {
-                sample_rate: parseInt(document.getElementById('music-sample-rate').value),
-                bitrate: parseInt(document.getElementById('music-bitrate').value),
-                format: document.getElementById('music-format').value
-            }
+            audio_setting: audioSetting,
         };
-        if (prompt) payload.prompt = prompt;
-        if (!isInstrumental) payload.lyrics = lyrics;
-        if (isInstrumental) payload.is_instrumental = true;
-        if (lyricsOptimizer) payload.lyrics_optimizer = true;
+        if (prompt) body.prompt = prompt;
+        if (!isInstrumental) body.lyrics = lyrics;
+        if (isInstrumental) body.is_instrumental = true;
+        if (lyricsOptimizer) body.lyrics_optimizer = true;
 
         try {
-            const response = await fetch("https://api.minimax.io/v1/music_generation", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-                body: JSON.stringify(payload)
-            });
+            // dmxapi 分支：欄位改名 prompt→input。
+            const transformBody = providerId === 'dmxapi'
+                ? (b) => {
+                    const { prompt: p, is_instrumental, lyrics_optimizer, output_format, ...rest } = b;
+                    const out = { ...rest, stream: false };
+                    if (p) out.input = p;
+                    return out;
+                }
+                : undefined;
 
-            if (response.status === 200) {
-                const result = await response.json();
-                if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
+            let rawOuter = null;
+            let audioHex = null;
 
-                if (result.data && result.data.status === 1) throw new Error('任務處理中 (Status 1) - 請稍後再試或檢查 Console');
-                if (!result.data || !result.data.audio) throw new Error('未返回音頻數據');
+            try {
+                const r = await callMinimax({
+                    officialPath: '/music_generation',
+                    dmxapiPath: '/responses',
+                    body,
+                    transformBody,
+                });
+                rawOuter = r.data || {};
+            } catch (e) {
+                // DMXAPI 可能因 JSON 解析失敗（返回 SSE）而拋錯，嘗試 SSE fallback
+                if (providerId !== 'dmxapi') throw e;
+                console.warn('[music] JSON 路徑失敗，改用 SSE：', e.message);
+            }
 
-                const audioBytes = hexToUint8Array(result.data.audio);
+            if (rawOuter && providerId === 'dmxapi') {
+                const payload = (rawOuter.data && typeof rawOuter.data === 'object' && rawOuter.data.audio)
+                    ? rawOuter.data : rawOuter;
+                audioHex = payload.audio;
+            } else if (rawOuter && providerId === 'official') {
+                audioHex = rawOuter?.data?.audio;
+            }
+
+            // SSE fallback for dmxapi
+            if (!audioHex && providerId === 'dmxapi') {
+                musicStatus.textContent = '以 SSE 串流接收音樂...';
+                const sseBody = { model, stream: true };
+                if (prompt) sseBody.input = prompt;
+                if (!isInstrumental && lyrics) sseBody.lyrics = lyrics;
+                sseBody.audio_setting = audioSetting;
+
+                const { response: sseResp } = await callMinimax({
+                    officialPath: '/music_generation',
+                    dmxapiPath: '/responses',
+                    body: sseBody,
+                    sse: true,
+                    rawResponse: true,
+                });
+                const sseResult = await streamSseHexAudio({
+                    response: sseResp,
+                    fallbackFormat: audioSetting.format || 'mp3',
+                    onProgress: ({ hexLength }) => {
+                        musicStatus.textContent = `SSE 串流中... 已接收 ${(hexLength / 2).toLocaleString()} bytes`;
+                    },
+                });
+                audioHex = null; // 改用 sseResult.blob
+
+                const url = URL.createObjectURL(sseResult.blob);
+                musicPlayer.src = url;
+                try { await musicPlayer.play(); } catch (pe) { console.warn('[music SSE] autoplay blocked:', pe); }
+
+                musicResult.style.display = 'block';
+
+                if (sseResult.info) {
+                    const dur = sseResult.info.music_duration ? (sseResult.info.music_duration / 1000).toFixed(2) : '?';
+                    const sr = sseResult.info.music_sample_rate || '?';
+                    musicInfo.textContent = `時長: ${dur}s | 頻率: ${sr}Hz (SSE)`;
+                }
+
+                musicDownload.href = url;
+                musicDownload.download = `minimax_music_${Date.now()}.${sseResult.format}`;
+                musicDownload.textContent = `下載 ${sseResult.format.toUpperCase()}`;
+                musicStatus.textContent = '生成成功 (SSE)！';
+                musicStatus.className = 'status-message success';
+                const musicPromptVal = document.getElementById('music-prompt').value.substring(0, 50) || '(無描述)';
+                historySave('music', musicPromptVal, sseResult.blob, `minimax_music_${Date.now()}.${sseResult.format}`);
+            } else if (audioHex) {
+                // JSON 路徑
                 const format = document.getElementById('music-format').value;
+                const audioBytes = hexToUint8Array(audioHex);
                 const blob = new Blob([audioBytes], { type: `audio/${format}` });
                 const url = URL.createObjectURL(blob);
 
                 musicPlayer.src = url;
                 musicPlayer.play();
 
-                if (result.extra_info) {
-                    const dur = (result.extra_info.music_duration / 1000).toFixed(2);
-                    musicInfo.textContent = `時長: ${dur}s | 頻率: ${result.extra_info.music_sample_rate}Hz`;
+                const extraInfo = rawOuter.extra_info || rawOuter?.data?.extra_info || null;
+                if (extraInfo) {
+                    const dur = (extraInfo.music_duration / 1000).toFixed(2);
+                    musicInfo.textContent = `時長: ${dur}s | 頻率: ${extraInfo.music_sample_rate}Hz`;
                 }
 
                 musicDownload.href = url;
                 musicDownload.download = `minimax_music_${Date.now()}.${format}`;
                 musicDownload.textContent = `下載 ${format.toUpperCase()}`;
-
                 musicResult.style.display = 'block';
                 musicStatus.textContent = '生成成功！';
                 musicStatus.className = 'status-message success';
                 const musicPromptVal = document.getElementById('music-prompt').value.substring(0, 50) || '(無描述)';
                 historySave('music', musicPromptVal, blob, `minimax_music_${Date.now()}.${format}`);
             } else {
-                const err = await response.text();
-                throw new Error(err);
+                throw new Error('未返回音頻數據');
             }
         } catch (e) {
             console.error(e);

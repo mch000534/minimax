@@ -1,4 +1,4 @@
-import { state, hexToUint8Array, getApiKey, historySave, switchTab } from './shared.js';
+import { state, hexToUint8Array, historySave, switchTab, callMinimax, getCurrentProvider, warnIfUnsupported } from './shared.js';
 
 let vdGeneratedVoiceId = null;
 
@@ -11,10 +11,18 @@ export function init() {
         counter.style.color = len > 500 ? '#ff6b6b' : 'var(--text-secondary)';
     });
 
+    // Initial provider check + listen for changes
+    warnIfUnsupported('voice_design', 'vd-provider-warning');
+    window.addEventListener('minimax-provider-change', () => {
+        warnIfUnsupported('voice_design', 'vd-provider-warning');
+    });
+
     // Main design button
     document.getElementById('vd-btn').addEventListener('click', async () => {
-        const apiKey = getApiKey();
-        if (!apiKey) { alert('請先輸入 API Key'); return; }
+        if (getCurrentProvider() === 'dmxapi') {
+            alert('聲音設計僅官方 API 支援，請切換 API 來源');
+            return;
+        }
 
         const prompt = document.getElementById('vd-prompt').value.trim();
         const previewText = document.getElementById('vd-preview-text').value.trim();
@@ -41,13 +49,10 @@ export function init() {
             const body = { prompt, preview_text: previewText };
             if (customId) body.voice_id = customId;
 
-            const resp = await fetch('https://api.minimax.io/v1/voice_design', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                body: JSON.stringify(body)
+            const { data } = await callMinimax({
+                officialPath: '/voice_design',
+                body,
             });
-            const data = await resp.json();
-            if (data.base_resp && data.base_resp.status_code !== 0) throw new Error(data.base_resp.status_msg);
 
             vdGeneratedVoiceId = data.voice_id;
 

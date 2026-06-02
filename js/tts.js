@@ -1,6 +1,8 @@
 // tts.js — TTS (Text-to-Speech) Logic Module for MiniMax AI Studio SPA
 
-import { state, hexToUint8Array, getApiKey, getPreviewText, historySave, switchTab } from './shared.js';
+import { state, hexToUint8Array, getPreviewText, historySave, switchTab,
+    callMinimax, ttsBuildExtras, ttsResolveAudio, ttsBuildOfficialPayload, ttsTransformForProvider,
+    isDmxapiSupportedModel, getCurrentProvider } from './shared.js';
 
 export function init() {
     // ─── DOM References ────────────────────────────────────────────────────────
@@ -38,12 +40,15 @@ export function init() {
 
     // ─── TTS Preview Voice ────────────────────────────────────────────────────
     async function ttsPreviewVoice() {
-        const apiKey = getApiKey();
-        if (!apiKey) { alert('請先輸入 API Key'); return; }
-
         let voiceId = ttsVoiceSelect.value;
         if (voiceId === 'custom') voiceId = ttsCustomVoice.value.trim();
         if (!voiceId) { alert('請先選擇或輸入 Voice ID'); return; }
+
+        const model = ttsModelSelect.value;
+        if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
+            alert(`DMXAPI 不支援模型 ${model}，請切換 speech-2.6 或 speech-2.8`);
+            return;
+        }
 
         const languageBoost = document.getElementById('tts-language-boost').value;
         const previewText = getPreviewText(languageBoost);
@@ -52,26 +57,24 @@ export function init() {
         ttsPreviewBtn.textContent = '載入中...';
 
         try {
-            const resp = await fetch('https://api.minimax.io/v1/t2a_v2', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                body: JSON.stringify({
-                    model: ttsModelSelect.value,
-                    text: previewText,
-                    stream: false,
-                    voice_setting: { voice_id: voiceId, speed: 1, vol: 1, pitch: 0 },
-                    audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
-                    language_boost: languageBoost,
-                    output_format: 'hex'
-                })
+            const payload = ttsBuildOfficialPayload({
+                model,
+                text: previewText,
+                voiceId,
+                speed: 1,
+                vol: 1,
+                audioFormat: 'mp3',
+                languageBoost,
             });
-            const result = await resp.json();
-            if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
-
-            const hex = result.data.audio;
-            const bytes = hexToUint8Array(hex);
+            const result = await callMinimax({
+                officialPath: '/t2a_v2',
+                body: payload,
+                transformBody: ttsTransformForProvider,
+                rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
+            });
+            const { blob } = await ttsResolveAudio(result, 'mp3');
             if (ttsPreviewAudio.src) URL.revokeObjectURL(ttsPreviewAudio.src);
-            ttsPreviewAudio.src = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp3' }));
+            ttsPreviewAudio.src = URL.createObjectURL(blob);
             ttsPreviewAudio.style.display = 'block';
             ttsPreviewAudio.play();
         } catch (e) {
@@ -120,10 +123,13 @@ export function init() {
 
     // ─── TTS Generation Button ────────────────────────────────────────────────
     ttsBtn.addEventListener('click', async () => {
-        const apiKey = getApiKey();
-        if (!apiKey) { alert('請先輸入 API Key'); return; }
         const text = ttsTextInput.value.trim();
         if (!text) { alert('請輸入文字'); return; }
+        const model = ttsModelSelect.value;
+        if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
+            alert(`DMXAPI 不支援模型 ${model}，請切換 speech-2.6 或 speech-2.8`);
+            return;
+        }
 
         ttsBtn.disabled = true;
         ttsSpinner.style.display = 'inline-block';
@@ -138,75 +144,40 @@ export function init() {
         if (!voiceId) { alert('請選擇聲音角色'); ttsBtn.disabled = false; ttsSpinner.style.display = 'none'; ttsBtnText.textContent = '立即生成語音'; return; }
 
         try {
-            const payload = {
-                model: ttsModelSelect.value,
+            const audioFormat = document.getElementById('tts-format').value;
+            const payload = ttsBuildOfficialPayload({
+                model,
                 text,
-                stream: false,
-                voice_setting: {
-                    voice_id: voiceId,
-                    speed: parseFloat(document.getElementById('tts-speed').value),
-                    vol: parseFloat(document.getElementById('tts-vol').value),
-                    pitch: 0
-                },
-                audio_setting: {
-                    sample_rate: 32000,
-                    bitrate: 128000,
-                    format: document.getElementById('tts-format').value,
-                    channel: 1
-                },
-                language_boost: document.getElementById('tts-language-boost').value,
-                output_format: 'hex'
-            };
-
-            // Optional: emotion (2.6+ models)
-            const emotionEl = document.getElementById('tts-emotion');
-            if (emotionEl && emotionEl.value) payload.emotion = emotionEl.value;
-
-            // Optional: sound effects (2.6+ models)
-            const soundEffectsEl = document.getElementById('tts-sound-effects');
-            if (soundEffectsEl && soundEffectsEl.value) payload.sound_effects = soundEffectsEl.value;
-
-            // Optional: voice modify (2.8+ models)
-            const timbreEl = document.getElementById('tts-timbre');
-            const modifyPitchEl = document.getElementById('tts-voice-modify-pitch');
-            const intensityEl = document.getElementById('tts-intensity');
-            if (timbreEl && parseInt(timbreEl.value) !== 0 ||
-                modifyPitchEl && parseInt(modifyPitchEl.value) !== 0 ||
-                intensityEl && parseInt(intensityEl.value) !== 0) {
-                payload.voice_modify = {};
-                if (timbreEl) payload.voice_modify.timbre = parseInt(timbreEl.value);
-                if (modifyPitchEl) payload.voice_modify.pitch = parseInt(modifyPitchEl.value);
-                if (intensityEl) payload.voice_modify.intensity = parseInt(intensityEl.value);
-            }
-
-            const response = await fetch("https://api.minimax.io/v1/t2a_v2", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + apiKey },
-                body: JSON.stringify(payload)
+                voiceId,
+                speed: parseFloat(document.getElementById('tts-speed').value),
+                vol: parseFloat(document.getElementById('tts-vol').value),
+                audioFormat,
+                languageBoost: document.getElementById('tts-language-boost').value,
+                extras: ttsBuildExtras(),
             });
-            if (response.status === 200) {
-                const result = await response.json();
-                if (result.base_resp && result.base_resp.status_code !== 0) throw new Error(result.base_resp.status_msg);
-                const audioBytes = hexToUint8Array(result.data.audio);
-                const format = document.getElementById('tts-format').value;
-                const blob = new Blob([audioBytes], { type: `audio/${format}` });
-                const url = URL.createObjectURL(blob);
-                ttsPlayer.src = url;
-                ttsPlayer.play();
-                if (result.extra_info) {
-                    ttsInfo.textContent = `時長: ${(result.extra_info.audio_length / 1000).toFixed(2)}s | 字數: ${result.extra_info.word_count}`;
-                }
-                ttsDownload.href = url;
-                ttsDownload.download = `minimax_tts_${Date.now()}.${format}`;
-                ttsDownload.textContent = `下載 ${format.toUpperCase()}`;
-                ttsResult.style.display = 'block';
-                ttsStatus.textContent = '生成成功！';
-                ttsStatus.className = 'status-message success';
-                historySave('tts', ttsTextInput.value.substring(0, 50) || '(無文字)', blob, `minimax_tts_${Date.now()}.${format}`);
+
+            const result = await callMinimax({
+                officialPath: '/t2a_v2',
+                body: payload,
+                transformBody: ttsTransformForProvider,
+                rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
+            });
+            const { blob, format: resolvedFormat, info } = await ttsResolveAudio(result, audioFormat);
+            const url = URL.createObjectURL(blob);
+            ttsPlayer.src = url;
+            ttsPlayer.play();
+            if (info) {
+                ttsInfo.textContent = `時長: ${(info.audio_length / 1000).toFixed(2)}s | 字數: ${info.word_count}`;
             } else {
-                const err = await response.text();
-                throw new Error(err);
+                ttsInfo.textContent = '(DMXAPI 串流模式無附加資訊)';
             }
+            ttsDownload.href = url;
+            ttsDownload.download = `minimax_tts_${Date.now()}.${resolvedFormat}`;
+            ttsDownload.textContent = `下載 ${resolvedFormat.toUpperCase()}`;
+            ttsResult.style.display = 'block';
+            ttsStatus.textContent = '生成成功！';
+            ttsStatus.className = 'status-message success';
+            historySave('tts', ttsTextInput.value.substring(0, 50) || '(無文字)', blob, `minimax_tts_${Date.now()}.${resolvedFormat}`);
         } catch (e) {
             console.error(e);
             ttsStatus.textContent = '錯誤: ' + e.message;

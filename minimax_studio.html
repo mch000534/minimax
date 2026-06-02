@@ -37,15 +37,15 @@
                 <span>對話合成</span>
             </div>
 
-            <!-- Music nav disabled
+
             <div class="nav-item" data-tab="music" onclick="switchTab('music')">
                 <svg viewBox="0 0 24 24">
                     <path
                         d="M12 3v9.28c-.47-.17-.97-.28-1.5-.28C8.01 12 6 14.01 6 16.5S8.01 21 10.5 21c2.31 0 4.2-1.75 4.45-4H15V6h4V3h-7z" />
                 </svg>
-                <span>音樂生成 (Music)</span>
+                <span>音樂生成</span>
             </div>
-            -->
+           
 
             <div class="nav-item" data-tab="voice-clone" onclick="switchTab('voice-clone')">
                 <svg viewBox="0 0 24 24">
@@ -78,12 +78,19 @@
             <div class="spacer"></div>
 
             <div class="api-section">
-                <label class="api-label">Global API Key</label>
+                <label class="api-label">API 來源</label>
+                <select id="api-provider" class="api-key-input" style="margin-bottom: 8px;">
+                    <option value="official">官方 MiniMax (api.minimax.io)</option>
+                    <option value="dmxapi">DMXAPI 非官方代理</option>
+                </select>
+                <label class="api-label">API Key</label>
                 <div style="display: flex; gap: 8px;">
-                    <input type="password" id="global-api-key" class="api-key-input" placeholder="sk-..."
+                    <input type="password" id="global-api-key" class="api-key-input" placeholder="官方 API Key (sk-...)"
                         style="flex: 1;">
+                    <input type="password" id="dmxapi-api-key" class="api-key-input" placeholder="DMXAPI Key (sk-***)"
+                        style="flex: 1; display: none;">
                     <button id="clear-api-key" class="tool-btn" style="padding: 8px 10px; font-size: 12px;"
-                        title="清除 API Key">清除</button>
+                        title="清除目前來源的 API Key">清除</button>
                 </div>
             </div>
         </div>
@@ -713,6 +720,7 @@ In a familiar corner, a stranger gazes</textarea>
                             <h1 style="background: var(--voices-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">聲音管理</h1>
                             <p style="color:var(--text-secondary); font-size:14px;">查看、套用或刪除帳號下的所有聲音</p>
                         </div>
+                        <div id="vm-provider-warning"></div>
 
                         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
                             <div class="vm-filter-bar" id="vm-filter-bar">
@@ -870,6 +878,7 @@ In a familiar corner, a stranger gazes</textarea>
                             <h1 style="background: var(--vd-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">聲音設計 Voice Design</h1>
                             <p style="color: var(--text-secondary); font-size: 14px;">以文字描述設計全新聲音，生成後可直接套用至 TTS</p>
                         </div>
+                        <div id="vd-provider-warning"></div>
 
                         <div class="input-group">
                             <label>聲音描述 (Prompt) <span style="color:var(--vd-accent); font-size:11px;">必填</span></label>
