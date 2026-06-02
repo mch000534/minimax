@@ -33,6 +33,7 @@ export function switchTab(tabName) {
         'voice-design': ['--vd-accent', '--vd-gradient'],
         'history': ['--history-accent', '--history-gradient'],
         'dialog': ['--dialog-accent', '--dialog-gradient'],
+        'settings': ['--settings-accent', '--settings-gradient'],
     };
     if (tabMap[tabName]) {
         root.style.setProperty('--active-accent', `var(${tabMap[tabName][0]})`);
@@ -130,73 +131,29 @@ export const PROVIDERS = {
 };
 
 export function getCurrentProvider() {
-    const id = localStorage.getItem('minimax_provider') || 'official';
-    return PROVIDERS[id] ? id : 'official';
+    return 'official';
 }
 
-export function getProviderConfig(id = getCurrentProvider()) {
+export function getProviderConfig(id = 'official') {
     return PROVIDERS[id] || PROVIDERS.official;
 }
 
 export function getApiKey() {
-    const cfg = getProviderConfig();
-    const inputId = cfg.id === 'official' ? 'global-api-key' : 'dmxapi-api-key';
-    const el = document.getElementById(inputId);
-    return (el && el.value) || localStorage.getItem(cfg.storageKey) || '';
+    return localStorage.getItem('minimax_api_key') || '';
 }
 
-// Unified fetch helper. Resolves URL/Auth/body shape per provider.
-// - officialPath / dmxapiPath: endpoint paths including leading slash (e.g. '/t2a_v2')
-// - body: object (JSON) or FormData
-// - transformBody(body, providerId): optional rewrite for provider-specific field shape
-// - rawResponse: true => resolve with raw Response (for binary streams / SSE)
-// - signal: AbortSignal
-export async function callMinimax({
-    officialPath,
-    dmxapiPath,
-    method = 'POST',
-    body,
-    transformBody,
-    rawResponse = false,
-    sse = false,
-    signal,
-} = {}) {
-    const providerId = getCurrentProvider();
-    const cfg = getProviderConfig(providerId);
-    const apiKey = getApiKey();
-    if (!apiKey) throw new Error(`缺少 ${cfg.name} API Key，請在側欄填入`);
+// ─── Internal fetch helper ──────────────────────────────────────────────────
 
-    const path = (providerId === 'dmxapi' && dmxapiPath) ? dmxapiPath : officialPath;
-    if (!path) throw new Error(`未提供 ${cfg.name} 適用的端點路徑`);
-
-    const headers = {};
-    if (cfg.authPrefix !== undefined) {
-        headers['Authorization'] = `${cfg.authPrefix}${apiKey}`;
-    }
-    if (sse) {
-        headers['Accept'] = 'text/event-stream';
-        headers['Cache-Control'] = 'no-cache';
-    }
-
-    let payload = body;
-    let resolvedPath = path;
-    if (transformBody) {
-        const transformed = transformBody(payload, providerId);
-        if (transformed && typeof transformed === 'object' && ('body' in transformed || 'path' in transformed)) {
-            if ('body' in transformed) payload = transformed.body;
-            if ('path' in transformed && transformed.path) resolvedPath = transformed.path;
-        } else {
-            payload = transformed;
-        }
-    }
-
-    const url = `${cfg.baseUrl}${resolvedPath}`;
-    const isFormData = typeof FormData !== 'undefined' && payload instanceof FormData;
-    if (!isFormData) headers['Content-Type'] = 'application/json';
+async function _doFetch({ cfg, apiKey, path, method, payload, headers, isFormData, rawResponse, sse, signal, providerId }) {
+    const url = `${cfg.baseUrl}${path}`;
+    const h = { ...headers };
+    if (cfg.authPrefix !== undefined) h['Authorization'] = `${cfg.authPrefix}${apiKey}`;
+    if (sse) { h['Accept'] = 'text/event-stream'; h['Cache-Control'] = 'no-cache'; }
+    if (!isFormData) h['Content-Type'] = 'application/json';
 
     const res = await fetch(url, {
         method,
-        headers,
+        headers: h,
         body: isFormData ? payload : (payload ? JSON.stringify(payload) : undefined),
         signal,
     });
@@ -217,27 +174,77 @@ export async function callMinimax({
         const msg = (data && data.base_resp && data.base_resp.status_msg) || res.statusText;
         throw new Error(`${cfg.name} 請求失敗 (${res.status}): ${msg}`);
     }
-
     if (data && data.base_resp && data.base_resp.status_code !== 0) {
         throw new Error(`${cfg.name} 錯誤：${data.base_resp.status_msg || '未知錯誤'}`);
     }
-    console.debug('[callMinimax] provider=', providerId, 'url=', url, 'data=', data);
     return { data, provider: providerId };
 }
 
-// Features unsupported under dmxapi; caller passes a container element id to mount banner.
-const DMXAPI_UNSUPPORTED = new Set(['voice_design', 'voice_management']);
-export function warnIfUnsupported(feature, containerId) {
-    const container = containerId ? document.getElementById(containerId) : null;
-    if (!container) return;
-    container.innerHTML = '';
-    if (getCurrentProvider() === 'dmxapi' && DMXAPI_UNSUPPORTED.has(feature)) {
-        const div = document.createElement('div');
-        div.className = 'provider-warning';
-        div.style.cssText = 'padding:10px 14px;margin:10px 0;border-radius:8px;background:rgba(255,170,0,0.12);border:1px solid rgba(255,170,0,0.4);color:#ffb347;font-size:13px;';
-        div.textContent = `此功能（${feature === 'voice_design' ? '聲音設計' : '聲音管理'}）僅官方 API 支援，請切換 API 來源。`;
-        container.prepend(div);
+// ─── Public API: try official first, auto-fallback to dmxapi ────────────────
+
+export async function callMinimax({
+    officialPath,
+    dmxapiPath,
+    method = 'POST',
+    body,
+    transformBody,
+    rawResponse = false,
+    sse = false,
+    signal,
+    noFallback = false,
+} = {}) {
+    const officialKey = localStorage.getItem('minimax_api_key') || '';
+    const dmxKey = localStorage.getItem('minimax_dmxapi_key') || '';
+
+    if (!officialKey && !dmxKey) throw new Error('缺少 API Key，請在設定頁填入');
+
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+
+    // Try official first
+    if (officialKey && officialPath) {
+        try {
+            let payload = body;
+            let resolvedPath = officialPath;
+            if (transformBody) {
+                const t = transformBody(payload, 'official');
+                if (t && typeof t === 'object' && ('body' in t || 'path' in t)) {
+                    if ('body' in t) payload = t.body;
+                    if ('path' in t && t.path) resolvedPath = t.path;
+                } else { payload = t; }
+            }
+            return await _doFetch({
+                cfg: PROVIDERS.official, apiKey: officialKey,
+                path: resolvedPath, method, payload, headers: {}, isFormData,
+                rawResponse, sse, signal, providerId: 'official',
+            });
+        } catch (e) {
+            if (noFallback || !dmxKey || !dmxapiPath) throw e;
+        }
     }
+
+    // Fallback to dmxapi
+    if (dmxKey && dmxapiPath) {
+        let payload = body;
+        let resolvedPath = dmxapiPath;
+        let dmxRawResponse = rawResponse;
+        if (transformBody) {
+            const t = transformBody(payload, 'dmxapi');
+            if (t && typeof t === 'object' && ('body' in t || 'path' in t)) {
+                if ('body' in t) payload = t.body;
+                if ('path' in t && t.path) resolvedPath = t.path;
+            } else { payload = t; }
+        }
+        // speech-2.6 on dmxapi returns binary audio
+        if (resolvedPath === '/audio/speech') dmxRawResponse = true;
+
+        return await _doFetch({
+            cfg: PROVIDERS.dmxapi, apiKey: dmxKey,
+            path: resolvedPath, method, payload, headers: {}, isFormData,
+            rawResponse: dmxRawResponse, sse, signal, providerId: 'dmxapi',
+        });
+    }
+
+    throw new Error('缺少可用的 API Key 或端點路徑');
 }
 
 // dmxapi 只支援 speech-2.6 / speech-2.8（以及 music-2.5、minimax-clone-lastversion）。
@@ -440,30 +447,8 @@ export function updateCustomVoiceDatalists() {
 export function init() {
     const officialInput = document.getElementById('global-api-key');
     const dmxapiInput = document.getElementById('dmxapi-api-key');
-    const providerSelect = document.getElementById('api-provider');
     const clearBtn = document.getElementById('clear-api-key');
 
-    // Provider select: persist + toggle visibility + dispatch event
-    const applyProviderVisibility = (providerId) => {
-        if (!officialInput || !dmxapiInput) return;
-        const isOfficial = providerId !== 'dmxapi';
-        officialInput.style.display = isOfficial ? '' : 'none';
-        dmxapiInput.style.display = isOfficial ? 'none' : '';
-    };
-
-    if (providerSelect) {
-        const savedProvider = getCurrentProvider();
-        providerSelect.value = savedProvider;
-        applyProviderVisibility(savedProvider);
-        providerSelect.addEventListener('change', (e) => {
-            const id = e.target.value;
-            localStorage.setItem('minimax_provider', id);
-            applyProviderVisibility(id);
-            window.dispatchEvent(new CustomEvent('minimax-provider-change', { detail: { provider: id } }));
-        });
-    }
-
-    // Official API key: load + save
     if (officialInput) {
         const savedOfficial = localStorage.getItem('minimax_api_key');
         if (savedOfficial) officialInput.value = savedOfficial;
@@ -472,7 +457,6 @@ export function init() {
         });
     }
 
-    // DMXAPI key: load + save
     if (dmxapiInput) {
         const savedDmx = localStorage.getItem('minimax_dmxapi_key');
         if (savedDmx) dmxapiInput.value = savedDmx;
@@ -481,21 +465,15 @@ export function init() {
         });
     }
 
-    // Clear button: clears the currently active key
     if (clearBtn) {
         clearBtn.addEventListener('click', () => {
-            const cfg = getProviderConfig();
-            if (cfg.id === 'official') {
-                if (officialInput) officialInput.value = '';
-                localStorage.removeItem('minimax_api_key');
-            } else {
-                if (dmxapiInput) dmxapiInput.value = '';
-                localStorage.removeItem('minimax_dmxapi_key');
-            }
+            if (officialInput) officialInput.value = '';
+            localStorage.removeItem('minimax_api_key');
+            if (dmxapiInput) dmxapiInput.value = '';
+            localStorage.removeItem('minimax_dmxapi_key');
         });
     }
 
-    // Expose to window for inline onclick
     window.switchTab = switchTab;
     window.toggleSection = toggleSection;
 }

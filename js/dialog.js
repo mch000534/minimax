@@ -12,8 +12,6 @@ import {
     ttsResolveAudio,
     ttsBuildOfficialPayload,
     ttsTransformForProvider,
-    isDmxapiSupportedModel,
-    getCurrentProvider,
 } from './shared.js';
 
 // ─── Module-scoped Variables ────────────────────────────────────────────────────
@@ -318,10 +316,6 @@ function dialogRenderVoiceMapping() {
             if (!voiceId || voiceId === 'custom') { alert('請先選擇或輸入 Voice ID'); return; }
 
             const model = document.getElementById('dialog-model').value;
-            if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
-                alert(`DMXAPI 不支援模型 ${model}`);
-                return;
-            }
 
             const languageBoost = document.getElementById('dialog-language-boost').value;
             const previewText = getPreviewText(languageBoost);
@@ -343,7 +337,6 @@ function dialogRenderVoiceMapping() {
                     officialPath: '/t2a_v2',
                     body: payload,
                     transformBody: ttsTransformForProvider,
-                    rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
                 });
                 const { blob } = await ttsResolveAudio(result, 'mp3');
                 const audioEl = document.getElementById(`dialog-preview-audio-${sp}`);
@@ -505,15 +498,6 @@ async function dialogGenerateRow(idx) {
     const languageBoost = document.getElementById('dialog-language-boost').value;
     const outputFormat = document.getElementById('dialog-format').value;
 
-    if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
-        alert(`DMXAPI 不支援模型 ${model}`);
-        btn.dataset.state = 'ready';
-        btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
-        btn.title = '生成';
-        btn.disabled = false;
-        return;
-    }
-
     try {
         const payload = ttsBuildOfficialPayload({
             model,
@@ -528,7 +512,6 @@ async function dialogGenerateRow(idx) {
             officialPath: '/t2a_v2',
             body: payload,
             transformBody: ttsTransformForProvider,
-            rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
         });
         const { blob: mp3Blob } = await ttsResolveAudio(result, 'mp3');
 
@@ -893,10 +876,6 @@ export function init() {
         const resultEl = document.getElementById('dialog-result');
 
         const model = document.getElementById('dialog-model').value;
-        if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
-            alert(`DMXAPI 不支援模型 ${model}`);
-            return;
-        }
 
         btn.disabled = true;
         spinner.style.display = 'inline-block';
@@ -932,7 +911,6 @@ export function init() {
                     officialPath: '/t2a_v2',
                     body: payload,
                     transformBody: ttsTransformForProvider,
-                    rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
                 });
                 const { blob: mp3Blob } = await ttsResolveAudio(result, 'mp3');
                 audioBlobs.push(mp3Blob);

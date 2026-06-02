@@ -1,8 +1,7 @@
 // tts.js — TTS (Text-to-Speech) Logic Module for MiniMax AI Studio SPA
 
 import { state, hexToUint8Array, getPreviewText, historySave, switchTab,
-    callMinimax, ttsBuildExtras, ttsResolveAudio, ttsBuildOfficialPayload, ttsTransformForProvider,
-    isDmxapiSupportedModel, getCurrentProvider } from './shared.js';
+    callMinimax, ttsBuildExtras, ttsResolveAudio, ttsBuildOfficialPayload, ttsTransformForProvider } from './shared.js';
 
 export function init() {
     // ─── DOM References ────────────────────────────────────────────────────────
@@ -45,10 +44,6 @@ export function init() {
         if (!voiceId) { alert('請先選擇或輸入 Voice ID'); return; }
 
         const model = ttsModelSelect.value;
-        if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
-            alert(`DMXAPI 不支援模型 ${model}，請切換 speech-2.6 或 speech-2.8`);
-            return;
-        }
 
         const languageBoost = document.getElementById('tts-language-boost').value;
         const previewText = getPreviewText(languageBoost);
@@ -70,7 +65,6 @@ export function init() {
                 officialPath: '/t2a_v2',
                 body: payload,
                 transformBody: ttsTransformForProvider,
-                rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
             });
             const { blob } = await ttsResolveAudio(result, 'mp3');
             if (ttsPreviewAudio.src) URL.revokeObjectURL(ttsPreviewAudio.src);
@@ -126,10 +120,6 @@ export function init() {
         const text = ttsTextInput.value.trim();
         if (!text) { alert('請輸入文字'); return; }
         const model = ttsModelSelect.value;
-        if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
-            alert(`DMXAPI 不支援模型 ${model}，請切換 speech-2.6 或 speech-2.8`);
-            return;
-        }
 
         ttsBtn.disabled = true;
         ttsSpinner.style.display = 'inline-block';
@@ -160,7 +150,6 @@ export function init() {
                 officialPath: '/t2a_v2',
                 body: payload,
                 transformBody: ttsTransformForProvider,
-                rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
             });
             const { blob, format: resolvedFormat, info } = await ttsResolveAudio(result, audioFormat);
             const url = URL.createObjectURL(blob);

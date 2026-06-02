@@ -77,21 +77,11 @@
 
             <div class="spacer"></div>
 
-            <div class="api-section">
-                <label class="api-label">API 來源</label>
-                <select id="api-provider" class="api-key-input" style="margin-bottom: 8px;">
-                    <option value="official">官方 MiniMax (api.minimax.io)</option>
-                    <option value="dmxapi">DMXAPI 非官方代理</option>
-                </select>
-                <label class="api-label">API Key</label>
-                <div style="display: flex; gap: 8px;">
-                    <input type="password" id="global-api-key" class="api-key-input" placeholder="官方 API Key (sk-...)"
-                        style="flex: 1;">
-                    <input type="password" id="dmxapi-api-key" class="api-key-input" placeholder="DMXAPI Key (sk-***)"
-                        style="flex: 1; display: none;">
-                    <button id="clear-api-key" class="tool-btn" style="padding: 8px 10px; font-size: 12px;"
-                        title="清除目前來源的 API Key">清除</button>
-                </div>
+            <div class="nav-item" data-tab="settings" onclick="switchTab('settings')">
+                <svg viewBox="0 0 24 24">
+                    <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/>
+                </svg>
+                <span>設定</span>
             </div>
         </div>
 
@@ -637,8 +627,8 @@ In a familiar corner, a stranger gazes</textarea>
                     <div class="setting-item">
                         <label class="input-group label">模型</label>
                         <select id="music-model" onchange="musicOnModelChange()">
-                            <option value="music-2.5+" selected>Music-2.5+ (推薦)</option>
-                            <option value="music-2.5">Music-2.5</option>
+                            <option value="music-2.5" selected>Music-2.5</option>
+                            <option value="music-2.5+">Music-2.5+</option>
                         </select>
                     </div>
 
@@ -720,7 +710,6 @@ In a familiar corner, a stranger gazes</textarea>
                             <h1 style="background: var(--voices-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">聲音管理</h1>
                             <p style="color:var(--text-secondary); font-size:14px;">查看、套用或刪除帳號下的所有聲音</p>
                         </div>
-                        <div id="vm-provider-warning"></div>
 
                         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
                             <div class="vm-filter-bar" id="vm-filter-bar">
@@ -878,7 +867,6 @@ In a familiar corner, a stranger gazes</textarea>
                             <h1 style="background: var(--vd-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">聲音設計 Voice Design</h1>
                             <p style="color: var(--text-secondary); font-size: 14px;">以文字描述設計全新聲音，生成後可直接套用至 TTS</p>
                         </div>
-                        <div id="vd-provider-warning"></div>
 
                         <div class="input-group">
                             <label>聲音描述 (Prompt) <span style="color:var(--vd-accent); font-size:11px;">必填</span></label>
@@ -931,6 +919,38 @@ In a familiar corner, a stranger gazes</textarea>
                         <span class="spinner" id="vd-spinner"></span>
                         <span id="vd-btn-text">設計聲音</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- Settings View -->
+            <div id="view-settings" class="view-step" style="grid-template-columns: 1fr;">
+                <div class="view-main-panel" style="height:100%; overflow:hidden; display:flex; flex-direction:column;">
+                    <div class="scroll-content">
+                        <div class="view-header">
+                            <h1 style="background: var(--settings-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">設定</h1>
+                            <p style="color:var(--text-secondary); font-size:14px;">API 金鑰管理（預設使用官方 MiniMax，官方失敗時自動切換 DMXAPI）</p>
+                        </div>
+
+                        <div class="input-group">
+                            <label style="margin-bottom:8px; display:block;">官方 API Key</label>
+                            <div style="display:flex; gap:8px; max-width:400px;">
+                                <input type="password" id="global-api-key" class="api-key-input" placeholder="官方 API Key (sk-...)" style="flex:1;">
+                            </div>
+                            <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">用於官方 API 的所有功能：TTS、音樂、聲音複製、聲音設計等</p>
+                        </div>
+
+                        <div class="input-group" style="margin-top:20px;">
+                            <label style="margin-bottom:8px; display:block;">DMXAPI Key</label>
+                            <div style="display:flex; gap:8px; max-width:400px;">
+                                <input type="password" id="dmxapi-api-key" class="api-key-input" placeholder="DMXAPI Key (sk-***)" style="flex:1;">
+                            </div>
+                            <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">非官方代理金鑰，支援 speech-2.6 / speech-2.8 / music-2.5 / voice_clone</p>
+                        </div>
+
+                        <div class="input-group" style="margin-top:24px;">
+                            <button id="clear-api-key" class="tool-btn" style="padding:10px 20px; font-size:13px;">清除目前來源的 API Key</button>
+                        </div>
+                    </div>
                 </div>
             </div>
 

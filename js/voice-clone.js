@@ -1,6 +1,6 @@
 // voice-clone.js — Voice Clone module for MiniMax AI Studio SPA
 
-import { state, switchTab, callMinimax, getCurrentProvider } from './shared.js';
+import { state, switchTab, callMinimax } from './shared.js';
 
 // ─── Recording state (module-scoped) ─────────────────────────────────────────
 
@@ -223,29 +223,17 @@ export function init() {
 
                 try {
                     const model = document.getElementById('vc-model').value;
-                    const providerId = getCurrentProvider();
-                    let cloneBody;
-                    if (providerId === 'dmxapi') {
-                        cloneBody = {
-                            model: 'minimax-clone-lastversion',
-                            input: [parseInt(fileId)],
-                            voice_id: voiceIdName,
-                            need_noise_reduction: false,
-                            need_volume_normalization: false,
-                        };
-                    } else {
-                        cloneBody = {
-                            file_id: parseInt(fileId),
-                            voice_id: voiceIdName,
-                            text: '你好，這是我的聲音複製測試。',
-                            model,
-                        };
-                    }
+                    const cloneBody = {
+                        file_id: parseInt(fileId),
+                        voice_id: voiceIdName,
+                        text: '你好，這是我的聲音複製測試。',
+                        model,
+                    };
 
                     const { data: cloneOuter } = await callMinimax({
                         officialPath: '/voice_clone',
-                        dmxapiPath: '/responses',
                         body: cloneBody,
+                        noFallback: true,
                     });
                     console.debug('[voice_clone] raw response:', cloneOuter);
 

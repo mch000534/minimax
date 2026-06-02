@@ -1,4 +1,4 @@
-import { state, hexToUint8Array, historySave, switchTab, callMinimax, getCurrentProvider, warnIfUnsupported } from './shared.js';
+import { state, hexToUint8Array, historySave, switchTab, callMinimax } from './shared.js';
 
 let vdGeneratedVoiceId = null;
 
@@ -11,19 +11,8 @@ export function init() {
         counter.style.color = len > 500 ? '#ff6b6b' : 'var(--text-secondary)';
     });
 
-    // Initial provider check + listen for changes
-    warnIfUnsupported('voice_design', 'vd-provider-warning');
-    window.addEventListener('minimax-provider-change', () => {
-        warnIfUnsupported('voice_design', 'vd-provider-warning');
-    });
-
     // Main design button
     document.getElementById('vd-btn').addEventListener('click', async () => {
-        if (getCurrentProvider() === 'dmxapi') {
-            alert('聲音設計僅官方 API 支援，請切換 API 來源');
-            return;
-        }
-
         const prompt = document.getElementById('vd-prompt').value.trim();
         const previewText = document.getElementById('vd-preview-text').value.trim();
         const customId = document.getElementById('vd-custom-id').value.trim();
@@ -52,6 +41,7 @@ export function init() {
             const { data } = await callMinimax({
                 officialPath: '/voice_design',
                 body,
+                noFallback: true,
             });
 
             vdGeneratedVoiceId = data.voice_id;

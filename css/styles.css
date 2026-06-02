@@ -24,6 +24,9 @@
             --dialog-accent: #f76707;
             --dialog-gradient: linear-gradient(135deg, #f76707 0%, #e8590c 100%);
 
+            --settings-accent: #868e96;
+            --settings-gradient: linear-gradient(135deg, #868e96 0%, #495057 100%);
+
             --active-accent: var(--tts-accent);
             /* Dynamic based on active tab */
             --active-gradient: var(--tts-gradient);
@@ -176,6 +179,10 @@
         .nav-item[data-tab="dialog"]        { color: var(--dialog-accent); }
         .nav-item[data-tab="dialog"].active { border-left-color: var(--dialog-accent); background: linear-gradient(90deg, rgba(247,103,7,0.12) 0%, transparent 100%); }
 
+        /* Settings */
+        .nav-item[data-tab="settings"]        { color: var(--settings-accent); }
+        .nav-item[data-tab="settings"].active { border-left-color: var(--settings-accent); background: linear-gradient(90deg, rgba(134,142,150,0.12) 0%, transparent 100%); }
+
         .nav-item svg {
             width: 24px;
             height: 24px;
@@ -185,20 +192,6 @@
 
         .spacer {
             flex-grow: 1;
-        }
-
-        .api-section {
-            background: rgba(0, 0, 0, 0.2);
-            padding: 15px;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-        }
-
-        .api-label {
-            font-size: 12px;
-            color: var(--text-secondary);
-            margin-bottom: 8px;
-            display: block;
         }
 
         .api-key-input {

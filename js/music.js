@@ -1,4 +1,4 @@
-import { hexToUint8Array, historySave, callMinimax, getCurrentProvider, streamSseHexAudio } from './shared.js';
+import { hexToUint8Array, historySave, callMinimax, streamSseHexAudio } from './shared.js';
 
 export function init() {
     const musicBtn = document.getElementById('music-btn');
@@ -54,9 +54,8 @@ export function init() {
 
     musicBtn.addEventListener('click', async () => {
         const model = document.getElementById('music-model').value;
-        const providerId = getCurrentProvider();
-        if (providerId === 'dmxapi' && model !== 'music-2.5') {
-            alert(`DMXAPI 目前僅支援 music-2.5，請切換模型或 API 來源`);
+        if (model !== 'music-2.5' && model !== 'music-2.5+') {
+            alert(`DMXAPI 目前僅支援 music-2.5，請切換模型`);
             return;
         }
 
@@ -84,99 +83,32 @@ export function init() {
             format: document.getElementById('music-format').value
         };
 
-        // Official-shape body (for api.minimax.io/v1/music_generation)
-        const body = {
-            model,
-            stream: false,
-            output_format: 'hex',
-            audio_setting: audioSetting,
-        };
-        if (prompt) body.prompt = prompt;
-        if (!isInstrumental) body.lyrics = lyrics;
-        if (isInstrumental) body.is_instrumental = true;
-        if (lyricsOptimizer) body.lyrics_optimizer = true;
+        // DMXAPI body format
+        const body = { model, stream: false };
+        if (prompt) body.input = prompt;
+        if (!isInstrumental && lyrics) body.lyrics = lyrics;
+        body.audio_setting = audioSetting;
 
         try {
-            // dmxapi 分支：欄位改名 prompt→input。
-            const transformBody = providerId === 'dmxapi'
-                ? (b) => {
-                    const { prompt: p, is_instrumental, lyrics_optimizer, output_format, ...rest } = b;
-                    const out = { ...rest, stream: false };
-                    if (p) out.input = p;
-                    return out;
-                }
-                : undefined;
-
-            let rawOuter = null;
             let audioHex = null;
+            let rawOuter = null;
 
+            // Try JSON first
             try {
                 const r = await callMinimax({
-                    officialPath: '/music_generation',
                     dmxapiPath: '/responses',
                     body,
-                    transformBody,
                 });
                 rawOuter = r.data || {};
-            } catch (e) {
-                // DMXAPI 可能因 JSON 解析失敗（返回 SSE）而拋錯，嘗試 SSE fallback
-                if (providerId !== 'dmxapi') throw e;
-                console.warn('[music] JSON 路徑失敗，改用 SSE：', e.message);
-            }
-
-            if (rawOuter && providerId === 'dmxapi') {
                 const payload = (rawOuter.data && typeof rawOuter.data === 'object' && rawOuter.data.audio)
                     ? rawOuter.data : rawOuter;
                 audioHex = payload.audio;
-            } else if (rawOuter && providerId === 'official') {
-                audioHex = rawOuter?.data?.audio;
+            } catch (e) {
+                console.warn('[music] JSON 路徑失敗，改用 SSE：', e.message);
             }
 
-            // SSE fallback for dmxapi
-            if (!audioHex && providerId === 'dmxapi') {
-                musicStatus.textContent = '以 SSE 串流接收音樂...';
-                const sseBody = { model, stream: true };
-                if (prompt) sseBody.input = prompt;
-                if (!isInstrumental && lyrics) sseBody.lyrics = lyrics;
-                sseBody.audio_setting = audioSetting;
-
-                const { response: sseResp } = await callMinimax({
-                    officialPath: '/music_generation',
-                    dmxapiPath: '/responses',
-                    body: sseBody,
-                    sse: true,
-                    rawResponse: true,
-                });
-                const sseResult = await streamSseHexAudio({
-                    response: sseResp,
-                    fallbackFormat: audioSetting.format || 'mp3',
-                    onProgress: ({ hexLength }) => {
-                        musicStatus.textContent = `SSE 串流中... 已接收 ${(hexLength / 2).toLocaleString()} bytes`;
-                    },
-                });
-                audioHex = null; // 改用 sseResult.blob
-
-                const url = URL.createObjectURL(sseResult.blob);
-                musicPlayer.src = url;
-                try { await musicPlayer.play(); } catch (pe) { console.warn('[music SSE] autoplay blocked:', pe); }
-
-                musicResult.style.display = 'block';
-
-                if (sseResult.info) {
-                    const dur = sseResult.info.music_duration ? (sseResult.info.music_duration / 1000).toFixed(2) : '?';
-                    const sr = sseResult.info.music_sample_rate || '?';
-                    musicInfo.textContent = `時長: ${dur}s | 頻率: ${sr}Hz (SSE)`;
-                }
-
-                musicDownload.href = url;
-                musicDownload.download = `minimax_music_${Date.now()}.${sseResult.format}`;
-                musicDownload.textContent = `下載 ${sseResult.format.toUpperCase()}`;
-                musicStatus.textContent = '生成成功 (SSE)！';
-                musicStatus.className = 'status-message success';
-                const musicPromptVal = document.getElementById('music-prompt').value.substring(0, 50) || '(無描述)';
-                historySave('music', musicPromptVal, sseResult.blob, `minimax_music_${Date.now()}.${sseResult.format}`);
-            } else if (audioHex) {
-                // JSON 路徑
+            if (audioHex) {
+                // JSON path succeeded
                 const format = document.getElementById('music-format').value;
                 const audioBytes = hexToUint8Array(audioHex);
                 const blob = new Blob([audioBytes], { type: `audio/${format}` });
@@ -200,7 +132,43 @@ export function init() {
                 const musicPromptVal = document.getElementById('music-prompt').value.substring(0, 50) || '(無描述)';
                 historySave('music', musicPromptVal, blob, `minimax_music_${Date.now()}.${format}`);
             } else {
-                throw new Error('未返回音頻數據');
+                // SSE fallback
+                musicStatus.textContent = '以 SSE 串流接收音樂...';
+                const sseBody = { ...body, stream: true };
+
+                const { response: sseResp } = await callMinimax({
+                    dmxapiPath: '/responses',
+                    body: sseBody,
+                    sse: true,
+                    rawResponse: true,
+                });
+                const sseResult = await streamSseHexAudio({
+                    response: sseResp,
+                    fallbackFormat: audioSetting.format || 'mp3',
+                    onProgress: ({ hexLength }) => {
+                        musicStatus.textContent = `SSE 串流中... 已接收 ${(hexLength / 2).toLocaleString()} bytes`;
+                    },
+                });
+
+                const url = URL.createObjectURL(sseResult.blob);
+                musicPlayer.src = url;
+                try { await musicPlayer.play(); } catch (pe) { console.warn('[music SSE] autoplay blocked:', pe); }
+
+                musicResult.style.display = 'block';
+
+                if (sseResult.info) {
+                    const dur = sseResult.info.music_duration ? (sseResult.info.music_duration / 1000).toFixed(2) : '?';
+                    const sr = sseResult.info.music_sample_rate || '?';
+                    musicInfo.textContent = `時長: ${dur}s | 頻率: ${sr}Hz (SSE)`;
+                }
+
+                musicDownload.href = url;
+                musicDownload.download = `minimax_music_${Date.now()}.${sseResult.format}`;
+                musicDownload.textContent = `下載 ${sseResult.format.toUpperCase()}`;
+                musicStatus.textContent = '生成成功 (SSE)！';
+                musicStatus.className = 'status-message success';
+                const musicPromptVal = document.getElementById('music-prompt').value.substring(0, 50) || '(無描述)';
+                historySave('music', musicPromptVal, sseResult.blob, `minimax_music_${Date.now()}.${sseResult.format}`);
             }
         } catch (e) {
             console.error(e);

@@ -1,22 +1,15 @@
 import { state, hexToUint8Array, switchTab, getPreviewText, updateCustomVoiceDatalists,
-    callMinimax, getCurrentProvider, warnIfUnsupported, isDmxapiSupportedModel,
+    callMinimax,
     ttsBuildOfficialPayload, ttsTransformForProvider, ttsResolveAudio } from './shared.js';
 
 let vmCurrentFilter = 'all';
 
 export function init() {
-    // Expose functions to window for inline onclick handlers
     window.vmFetchVoices = vmFetchVoices;
     window.vmSetFilter = vmSetFilter;
     window.vmPreviewVoice = vmPreviewVoice;
     window.vmDeleteVoice = vmDeleteVoice;
     window.vmUseVoice = vmUseVoice;
-
-    // Initial provider check + listen for changes
-    warnIfUnsupported('voice_management', 'vm-provider-warning');
-    window.addEventListener('minimax-provider-change', () => {
-        warnIfUnsupported('voice_management', 'vm-provider-warning');
-    });
 }
 
 function vmSetFilter(type) {
@@ -26,11 +19,6 @@ function vmSetFilter(type) {
 }
 
 async function vmFetchVoices() {
-    if (getCurrentProvider() === 'dmxapi') {
-        alert('聲音管理（get_voice）僅官方 API 支援，請切換 API 來源');
-        return;
-    }
-
     const btn = document.getElementById('vm-refresh-btn');
     const spinner = document.getElementById('vm-refresh-spinner');
     const statusEl = document.getElementById('vm-status');
@@ -44,6 +32,7 @@ async function vmFetchVoices() {
         const { data } = await callMinimax({
             officialPath: '/get_voice',
             body: { voice_type: 'all' },
+            noFallback: true,
         });
 
         state.vmAllVoices.system_voice = data.system_voice || [];
@@ -131,11 +120,6 @@ async function vmPreviewVoice(voiceId, idx, lang) {
     const { text, boost, label } = VM_PREVIEW_LANG[lang];
     const model = document.getElementById('tts-model').value;
 
-    if (getCurrentProvider() === 'dmxapi' && !isDmxapiSupportedModel(model)) {
-        alert(`DMXAPI 不支援模型 ${model}，請切換 speech-2.6 或 speech-2.8`);
-        return;
-    }
-
     const btn = document.getElementById(`vm-prev-btn-${idx}-${lang}`);
     const audioEl = document.getElementById(`vm-audio-${idx}`);
     const audioRow = document.getElementById(`vm-audio-row-${idx}`);
@@ -161,7 +145,6 @@ async function vmPreviewVoice(voiceId, idx, lang) {
             officialPath: '/t2a_v2',
             body: payload,
             transformBody: ttsTransformForProvider,
-            rawResponse: getCurrentProvider() === 'dmxapi' && model.startsWith('speech-2.6'),
         });
         const { blob } = await ttsResolveAudio(result, 'mp3');
         if (audioEl.src) URL.revokeObjectURL(audioEl.src);
@@ -188,11 +171,6 @@ function vmUseVoice(voiceId) {
 async function vmDeleteVoice(voiceId, voiceType, btn) {
     if (!confirm(`確定要刪除聲音「${voiceId}」？\n⚠️ 刪除後無法復原，且此 voice_id 不可再使用。`)) return;
 
-    if (getCurrentProvider() === 'dmxapi') {
-        alert('刪除聲音僅官方 API 支援，請切換 API 來源');
-        return;
-    }
-
     btn.disabled = true;
     btn.textContent = '刪除中...';
 
@@ -200,6 +178,7 @@ async function vmDeleteVoice(voiceId, voiceType, btn) {
         await callMinimax({
             officialPath: '/delete_voice',
             body: { voice_type: voiceType, voice_id: voiceId },
+            noFallback: true,
         });
 
         // Remove from local cache and re-render
