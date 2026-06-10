@@ -133,10 +133,42 @@
                                     <option value="(crying)">Crying (哭泣)</option>
                                     <option value="(applause)">Applause (掌聲)</option>
                                 </select>
+                                <button id="tts-cantonese-btn" class="tool-btn cantonese-btn"
+                                    onclick="cantoneseConvert()">粵語轉換</button>
+                                <button id="tts-cantonese-toggle" class="tool-btn cantonese-btn"
+                                    style="display:none;" onclick="cantoneseToggle()">顯示原文</button>
+                                <button id="tts-dict-panel-btn" class="tool-btn cantonese-btn"
+                                    style="display:none;" onclick="cantoneseToggleDict()">管理詞典</button>
                             </div>
 
                             <textarea id="tts-input" style="height: 300px;"
                                 placeholder="輸入文字...">微風掠過舊城牆，燈影搖曳夢未央。歲月無聲編故事，星辰仍照此心光。</textarea>
+
+                            <div id="tts-dict-panel" class="dict-inline-panel" style="display:none;">
+                                <div class="dict-form">
+                                    <div style="display:flex; gap:8px; margin-bottom:8px;">
+                                        <input type="text" id="tts-dict-word" placeholder="原文"
+                                               style="flex:1;" class="api-key-input">
+                                        <input type="text" id="tts-dict-reading" placeholder="粵語讀法"
+                                               style="flex:1;" class="api-key-input">
+                                    </div>
+                                    <div style="display:flex; gap:8px;">
+                                        <input type="text" id="tts-dict-note" placeholder="備註（選填）"
+                                               style="flex:1;" class="api-key-input">
+                                        <button id="tts-dict-save-btn" class="tool-btn"
+                                                style="padding:6px 16px;" onclick="ttsDictSaveEntry()">新增</button>
+                                        <button id="tts-dict-cancel-btn" class="tool-btn"
+                                                style="padding:6px 16px; display:none;" onclick="ttsDictCancelEdit()">取消</button>
+                                    </div>
+                                </div>
+                                <div style="display:flex; gap:8px; margin-bottom:8px;">
+                                    <input type="text" id="tts-dict-search" placeholder="搜尋詞典..."
+                                           style="flex:1;" class="api-key-input" oninput="ttsDictOnSearch()">
+                                    <span id="tts-dict-count" style="font-size:12px; color:var(--text-secondary);
+                                          white-space:nowrap; align-self:center;">0 筆</span>
+                                </div>
+                                <div id="tts-dict-list" style="max-height:200px; overflow-y:auto;"></div>
+                            </div>
                         </div>
                     </div>
 
@@ -952,6 +984,90 @@ In a familiar corner, a stranger gazes</textarea>
 
                         <div class="input-group" style="margin-top:24px;">
                             <button id="clear-api-key" class="tool-btn" style="padding:10px 20px; font-size:13px;">清除目前來源的 API Key</button>
+                        </div>
+
+                        <!-- Cantonese Conversion Settings -->
+                        <div class="input-group" style="margin-top:30px;">
+                            <div class="section-title" style="margin-bottom:15px;">粵語轉換設定</div>
+                            <label style="margin-bottom:8px; display:block;">LLM 模型</label>
+                            <div style="display:flex; gap:8px; max-width:400px;">
+                                <select id="cantonese-model-select" class="api-key-input" style="flex:1; padding:8px 12px;">
+                                    <option value="qwen3.5-flash" selected>qwen3.5-flash（推薦，快速）</option>
+                                    <option value="qwen3.5-plus">qwen3.5-plus（更高品質）</option>
+                                    <option value="qwen-turbo">qwen-turbo</option>
+                                    <option value="qwen-plus">qwen-plus</option>
+                                    <option value="gpt-4o-mini">gpt-4o-mini</option>
+                                    <option value="gpt-4o">gpt-4o</option>
+                                    <option value="custom">自訂模型...</option>
+                                </select>
+                            </div>
+                            <input type="text" id="cantonese-model-custom" placeholder="輸入自訂模型名稱..."
+                                   style="display:none; margin-top:8px; max-width:400px;"
+                                   class="api-key-input">
+                            <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">
+                                用於粵語轉換的 LLM 模型，透過 DMXAPI 呼叫
+                            </p>
+
+                            <div style="display:flex; align-items:center; gap:12px; margin-top:16px;">
+                                <label class="toggle-switch">
+                                    <input type="checkbox" id="cantonese-thinking-toggle">
+                                    <span class="toggle-slider"></span>
+                                </label>
+                                <div>
+                                    <span style="font-size:13px;">思考模式</span>
+                                    <p style="font-size:11px; color:var(--text-secondary); margin:0;">
+                                        開啟後 LLM 會進行深度思考再回覆，品質較高但速度較慢
+                                    </p>
+                                </div>
+                            </div>
+
+                            <label style="margin-bottom:8px; margin-top:20px; display:block;">系統提示詞</label>
+                            <textarea id="cantonese-prompt-editor" class="api-key-input"
+                                style="width:100%; height:180px; resize:vertical; font-family:monospace; font-size:12px; line-height:1.6;"
+                                placeholder="輸入粵語轉換的系統提示詞..."></textarea>
+                            <div style="display:flex; gap:8px; margin-top:8px;">
+                                <button id="cantonese-prompt-save" class="tool-btn"
+                                    style="padding:6px 16px;" onclick="cantonesePromptSave()">儲存提示詞</button>
+                                <button id="cantonese-prompt-reset" class="tool-btn"
+                                    style="padding:6px 16px;" onclick="cantonesePromptReset()">恢復預設</button>
+                            </div>
+                            <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">
+                                使用 <code style="color:var(--tts-accent);">{dictionary_section}</code> 作為詞典插入位置標記
+                            </p>
+                        </div>
+
+                        <!-- Dictionary Management -->
+                        <div class="input-group" style="margin-top:24px;">
+                            <div class="section-title" style="margin-bottom:15px;">多音字詞典</div>
+                            <p style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">
+                                管理粵語轉換的讀音參考詞典。轉換時會將詞典條目提供給 LLM 作為參考。
+                            </p>
+
+                            <div id="dict-form" class="dict-form">
+                                <div style="display:flex; gap:8px; margin-bottom:8px;">
+                                    <input type="text" id="dict-word" placeholder="原文（如：他們）"
+                                           style="flex:1;" class="api-key-input">
+                                    <input type="text" id="dict-reading" placeholder="粵語讀法（如：佢哋）"
+                                           style="flex:1;" class="api-key-input">
+                                </div>
+                                <div style="display:flex; gap:8px;">
+                                    <input type="text" id="dict-note" placeholder="備註（選填）"
+                                           style="flex:1;" class="api-key-input">
+                                    <button id="dict-save-btn" class="tool-btn"
+                                            style="padding:6px 16px;" onclick="dictSaveEntry()">新增</button>
+                                    <button id="dict-cancel-btn" class="tool-btn"
+                                            style="padding:6px 16px; display:none;" onclick="dictCancelEdit()">取消</button>
+                                </div>
+                            </div>
+
+                            <div style="display:flex; gap:8px; margin-bottom:12px;">
+                                <input type="text" id="dict-search" placeholder="搜尋詞典..."
+                                       style="flex:1;" class="api-key-input" oninput="dictOnSearch()">
+                                <span id="dict-count" style="font-size:12px; color:var(--text-secondary);
+                                      white-space:nowrap; align-self:center;">0 筆</span>
+                            </div>
+
+                            <div id="dict-list" style="max-height:300px; overflow-y:auto;"></div>
                         </div>
                     </div>
                 </div>

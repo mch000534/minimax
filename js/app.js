@@ -7,12 +7,15 @@ import { init as initVoiceDesign } from './voice-design.js';
 import { init as initVoiceManagement } from './voice-management.js';
 import { init as initHistory } from './history.js';
 import { init as initDialog } from './dialog.js';
+import { init as initCantonese } from './cantonese.js';
 
 // Initialize all modules in order
 // shared.js must come first (sets up API key, window.switchTab, etc.)
 // history.js must come before modules that call historySave
+// cantonese.js before tts.js so the conversion button handler is ready
 initShared();
 initHistory();
+initCantonese();
 initTts();
 initMusic();
 initVoiceClone();
