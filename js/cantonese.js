@@ -32,6 +32,7 @@ function escHtml(s) {
 }
 
 let editingId = null;
+const selectedIds = new Set();
 
 window.dictSaveEntry = function () {
     const wordEl = document.getElementById('dict-word');
@@ -103,6 +104,12 @@ function dictRenderList(filter = '') {
 
     countEl.textContent = `${filtered.length} / ${entries.length} 筆`;
 
+    const validIds = new Set(filtered.map(e => e.id));
+    for (const id of selectedIds) {
+        if (!validIds.has(id)) selectedIds.delete(id);
+    }
+    updateBatchBar(filtered.length);
+
     if (!filtered.length) {
         list.innerHTML = '<div style="text-align:center; color:var(--text-secondary); padding:20px;">尚無詞典條目</div>';
         return;
@@ -110,6 +117,8 @@ function dictRenderList(filter = '') {
 
     list.innerHTML = filtered.map(e => `
         <div class="dict-entry">
+            <input type="checkbox" class="dict-checkbox" data-id="${e.id}" ${selectedIds.has(e.id) ? 'checked' : ''}
+                   onchange="dictToggleSelect('${e.id}', this.checked)">
             <div style="flex:1; min-width:0;">
                 <span style="color:var(--text-main); font-weight:500;">${escHtml(e.word)}</span>
                 <span style="color:var(--text-secondary); margin:0 6px;">→</span>
@@ -344,6 +353,12 @@ function ttsDictRenderList(filter = '') {
 
     countEl.textContent = `${filtered.length} / ${entries.length} 筆`;
 
+    const validIds = new Set(filtered.map(e => e.id));
+    for (const id of selectedIds) {
+        if (!validIds.has(id)) selectedIds.delete(id);
+    }
+    updateBatchBar(filtered.length);
+
     if (!filtered.length) {
         list.innerHTML = '<div style="text-align:center; color:var(--text-secondary); padding:12px;">尚無詞典條目</div>';
         return;
@@ -351,6 +366,8 @@ function ttsDictRenderList(filter = '') {
 
     list.innerHTML = filtered.map(e => `
         <div class="dict-entry">
+            <input type="checkbox" class="dict-checkbox" data-id="${e.id}" ${selectedIds.has(e.id) ? 'checked' : ''}
+                   onchange="dictToggleSelect('${e.id}', this.checked)">
             <div style="flex:1; min-width:0;">
                 <span style="color:var(--text-main); font-weight:500;">${escHtml(e.word)}</span>
                 <span style="color:var(--text-secondary); margin:0 6px;">→</span>
@@ -364,6 +381,140 @@ function ttsDictRenderList(filter = '') {
         </div>
     `).join('');
 }
+
+// ─── Batch Select / Delete ───────────────────────────────────────────────────
+
+function updateBatchBar(filteredCount) {
+    const count = selectedIds.size;
+    const show = count > 0;
+
+    for (const prefix of ['dict', 'tts-dict']) {
+        const bar = document.getElementById(`${prefix}-batch-bar`);
+        if (bar) bar.style.display = show ? 'flex' : 'none';
+        const countSpan = document.getElementById(`${prefix}-selected-count`);
+        if (countSpan) countSpan.textContent = `已選 ${count} 筆`;
+        const selectAll = document.getElementById(`${prefix}-select-all`);
+        if (selectAll) selectAll.checked = filteredCount > 0 && count === filteredCount;
+    }
+}
+
+window.dictToggleSelect = function (id, checked) {
+    if (checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+
+    const entries = dictLoad();
+    const filtered = document.getElementById('dict-search')?.value.trim()
+        ? entries.filter(e => e.word.includes(document.getElementById('dict-search').value.trim()) || e.reading.includes(document.getElementById('dict-search').value.trim()))
+        : entries;
+    updateBatchBar(filtered.length);
+
+    document.querySelectorAll(`input[data-id="${id}"]`).forEach(cb => { cb.checked = checked; });
+};
+
+window.dictSelectAll = function (checked) {
+    const entries = dictLoad();
+    const searchVal = document.getElementById('dict-search')?.value.trim() || document.getElementById('tts-dict-search')?.value.trim() || '';
+    const filtered = searchVal
+        ? entries.filter(e => e.word.includes(searchVal) || e.reading.includes(searchVal))
+        : entries;
+
+    selectedIds.clear();
+    if (checked) filtered.forEach(e => selectedIds.add(e.id));
+
+    document.querySelectorAll('.dict-checkbox').forEach(cb => { cb.checked = checked; });
+    updateBatchBar(filtered.length);
+};
+
+window.dictDeleteSelected = function () {
+    if (!selectedIds.size) return;
+    if (!confirm(`確定刪除已選的 ${selectedIds.size} 筆條目？`)) return;
+    dictSave(dictLoad().filter(e => !selectedIds.has(e.id)));
+    selectedIds.clear();
+    dictRenderList(document.getElementById('dict-search')?.value.trim() || '');
+    ttsDictRenderList(document.getElementById('tts-dict-search')?.value.trim() || '');
+};
+
+// ─── Excel Import / Export ───────────────────────────────────────────────────
+
+window.dictExportExcel = function () {
+    const entries = dictLoad();
+    if (!entries.length) { alert('詞典目前為空'); return; }
+    if (typeof XLSX === 'undefined') { alert('SheetJS 尚未載入，請檢查網路連線後重新整理'); return; }
+
+    const data = entries.map(e => ({
+        '原文': e.word,
+        '粵語讀法': e.reading,
+        '備註': e.note || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    ws['!cols'] = [{ wch: 15 }, { wch: 15 }, { wch: 20 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '多音字詞典');
+    XLSX.writeFile(wb, 'cantonese_dictionary.xlsx');
+};
+
+window.dictImportExcel = function (input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (typeof XLSX === 'undefined') { alert('SheetJS 尚未載入，請檢查網路連線後重新整理'); return; }
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        try {
+            const wb = XLSX.read(e.target.result, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+            if (!rows.length) { alert('檔案中沒有資料'); return; }
+
+            const newEntries = [];
+            for (const row of rows) {
+                const word = String(row['原文'] || row['word'] || '').trim();
+                const reading = String(row['粵語讀法'] || row['reading'] || '').trim();
+                const note = String(row['備註'] || row['note'] || '').trim();
+                if (word && reading) {
+                    newEntries.push({ id: genId(), word, reading, note });
+                }
+            }
+
+            if (!newEntries.length) {
+                alert('檔案中沒有有效的詞典條目（需包含「原文」和「粵語讀法」欄位）');
+                return;
+            }
+
+            const existing = dictLoad();
+            let final;
+
+            if (existing.length > 0) {
+                const overwrite = confirm(
+                    `匯入 ${newEntries.length} 筆條目。\n\n` +
+                    `確定 = 覆蓋現有詞典（現有 ${existing.length} 筆將被取代）\n` +
+                    `取消 = 追加到現有詞典`
+                );
+                if (overwrite) {
+                    final = newEntries;
+                } else {
+                    final = [...existing, ...newEntries];
+                    if (final.length > DICT_MAX) {
+                        if (!confirm(`合併後將超過 ${DICT_MAX} 筆上限（現有 ${existing.length} 筆 + 匯入 ${newEntries.length} 筆）。\n多出的條目將被截斷，確定繼續？`)) return;
+                        final.length = DICT_MAX;
+                    }
+                }
+            } else {
+                final = newEntries.length > DICT_MAX ? newEntries.slice(0, DICT_MAX) : newEntries;
+            }
+
+            dictSave(final);
+            dictRenderList();
+            ttsDictRenderList();
+            alert(`成功匯入 ${newEntries.length} 筆條目`);
+        } catch (err) {
+            alert('匯入失敗：' + err.message);
+        }
+    };
+    reader.readAsArrayBuffer(file);
+    input.value = '';
+};
 
 // ─── Init ────────────────────────────────────────────────────────────────────
 

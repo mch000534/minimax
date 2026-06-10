@@ -166,6 +166,20 @@
                                            style="flex:1;" class="api-key-input" oninput="ttsDictOnSearch()">
                                     <span id="tts-dict-count" style="font-size:12px; color:var(--text-secondary);
                                           white-space:nowrap; align-self:center;">0 筆</span>
+                                    <button class="tool-btn" style="padding:4px 10px; font-size:11px;"
+                                            onclick="dictExportExcel()">匯出</button>
+                                    <button class="tool-btn" style="padding:4px 10px; font-size:11px;"
+                                            onclick="document.getElementById('tts-dict-import-file').click()">匯入</button>
+                                    <input type="file" id="tts-dict-import-file" accept=".xlsx,.xls,.csv"
+                                           style="display:none;" onchange="dictImportExcel(this)">
+                                </div>
+                                <div id="tts-dict-batch-bar" style="display:none; gap:8px; align-items:center; margin-bottom:6px;
+                                     padding:6px 10px; background:var(--input-bg); border:1px solid var(--border-color); border-radius:8px;">
+                                    <input type="checkbox" class="dict-checkbox" id="tts-dict-select-all" onchange="dictSelectAll(this.checked)">
+                                    <span style="font-size:12px; cursor:pointer;" onclick="document.getElementById('tts-dict-select-all').click()">全選</span>
+                                    <span id="tts-dict-selected-count" style="font-size:11px; color:var(--text-secondary);">已選 0 筆</span>
+                                    <button class="tool-btn dict-delete-btn" style="padding:3px 10px; font-size:11px; margin-left:auto;"
+                                            onclick="dictDeleteSelected()">刪除已選</button>
                                 </div>
                                 <div id="tts-dict-list" style="max-height:200px; overflow-y:auto;"></div>
                             </div>
@@ -1065,6 +1079,20 @@ In a familiar corner, a stranger gazes</textarea>
                                        style="flex:1;" class="api-key-input" oninput="dictOnSearch()">
                                 <span id="dict-count" style="font-size:12px; color:var(--text-secondary);
                                       white-space:nowrap; align-self:center;">0 筆</span>
+                                <button class="tool-btn" style="padding:4px 10px; font-size:11px;"
+                                        onclick="dictExportExcel()">匯出</button>
+                                <button class="tool-btn" style="padding:4px 10px; font-size:11px;"
+                                        onclick="document.getElementById('dict-import-file').click()">匯入</button>
+                                <input type="file" id="dict-import-file" accept=".xlsx,.xls,.csv"
+                                       style="display:none;" onchange="dictImportExcel(this)">
+                            </div>
+                            <div id="dict-batch-bar" style="display:none; gap:8px; align-items:center; margin-bottom:8px;
+                                 padding:6px 10px; background:var(--input-bg); border:1px solid var(--border-color); border-radius:8px;">
+                                <input type="checkbox" class="dict-checkbox" id="dict-select-all" onchange="dictSelectAll(this.checked)">
+                                <span style="font-size:12px; cursor:pointer;" onclick="document.getElementById('dict-select-all').click()">全選</span>
+                                <span id="dict-selected-count" style="font-size:11px; color:var(--text-secondary);">已選 0 筆</span>
+                                <button class="tool-btn dict-delete-btn" style="padding:3px 10px; font-size:11px; margin-left:auto;"
+                                        onclick="dictDeleteSelected()">刪除已選</button>
                             </div>
 
                             <div id="dict-list" style="max-height:300px; overflow-y:auto;"></div>
@@ -1075,6 +1103,7 @@ In a familiar corner, a stranger gazes</textarea>
 
         </div>
     </div>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script type="module" src="js/app.js"></script>
 </body>
 

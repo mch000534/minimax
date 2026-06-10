@@ -925,6 +925,17 @@
             border-color: var(--tts-accent);
         }
 
+        .dict-checkbox {
+            flex-shrink: 0;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            padding: 0;
+            cursor: pointer;
+            accent-color: var(--tts-accent);
+            vertical-align: middle;
+        }
+
         .dict-delete-btn {
             color: #ff6b6b !important;
         }

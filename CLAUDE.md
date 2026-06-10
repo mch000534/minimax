@@ -4,108 +4,123 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 專案概述
 
-MiniMax AI Studio — 一個單頁應用程式 (SPA)，提供 MiniMax AI API 的 Web 介面，支援六大功能：
-- **TTS（文字轉語音）**：呼叫 `/v1/t2a_v2`
+MiniMax AI Studio — 單頁應用程式 (SPA)，提供 MiniMax AI API 的 Web 介面，支援七大功能：
+- **TTS（文字轉語音）**：呼叫 `/v1/t2a_v2`（官方）或 `/audio/speech`、`/responses`（DMXAPI）
+- **粵語轉換**：透過 DMXAPI 呼叫 LLM（預設 qwen3.5-flash），將書面中文轉為港澳粵語口語，支援多音字詞典
 - **對話合成**：多角色 JSON 對話批量生成，支援逐段/整合模式
+- **音樂生成**：透過 DMXAPI 生成 AI 音樂（Music-2.5）
 - **聲音複製**：上傳音頻或錄音，呼叫 `/v1/voice_clone`
 - **聲音設計**：以文字描述生成新聲音，呼叫 `/v1/voice_design`
 - **聲音管理**：列表、預覽、刪除自訂聲音（`/v1/get_voice`、`/v1/delete_voice`）
-- **生成歷史**：使用 IndexedDB 储存 TTS/對話合成/聲音設計記錄
+- **生成歷史**：使用 IndexedDB 儲存記錄
 
 ## 架構
 
 ```
-minimax_studio.html   # 前端 UI（HTML + CSS + JS，全部在單一檔案）
-server.js             # Express 代理伺服器，將 /api/minimax/* 轉發到 https://api.minimax.io/v1
-package.json          # 依賴：express, cors, http-proxy-middleware
-README.md             # 使用說明文件
+minimax_studio.html        # 前端 UI 結構（HTML）
+css/styles.css             # 所有樣式（CSS 變數主題色）
+server.js                  # Express 代理伺服器
+package.json               # 依賴：express, cors, http-proxy-middleware
+js/
+  app.js                   # 入口，初始化所有模組
+  shared.js                # 共享狀態、Provider 抽象、callMinimax()、TTS 工具
+  cantonese.js             # 粵語轉換、詞典 CRUD、提示詞管理
+  tts.js                   # TTS 分頁邏輯
+  music.js                 # 音樂生成
+  dialog.js                # 對話合成
+  voice-clone.js           # 聲音複製
+  voice-design.js          # 聲音設計
+  voice-management.js      # 聲音列表管理
+  history.js               # IndexedDB 生成歷史
+README.md                  # 使用說明文件
+AGENTS.md                  # Qoder 開發指引
 ```
 
-**重要**：前端目前直接呼叫 `https://api.minimax.io/v1/*`（繞過代理），API 金鑰儲存在瀏覽器的 `localStorage`（key: `minimax_api_key`）。代理伺服器 (`server.js`) 存在但前端尚未使用它。
+**重要**：前端目前直接呼叫 API（繞過代理）。官方 API 金鑰和 DMXAPI Key 分別儲存在 `localStorage`。`callMinimax()` 提供自動備援（官方失敗 → DMXAPI）。
 
 ## 常用指令
 
 ```bash
-# 安裝依賴
 npm install
-
-# 啟動代理伺服器（預設 port 3001）
-npm start
-# 或指定埠號
+npm start          # 預設 port 3001
 PORT=8080 npm start
 ```
 
-## 前端程式碼結構（minimax_studio.html）
+## 前端程式碼結構
 
-所有 JavaScript 在 `<script>`區塊內（約第 1802 行開始），主要函式：
-
-### 共用函式
+### 共用函式（shared.js）
 
 | 函式 | 功能 |
 |------|------|
 | `switchTab(tabName)` | 切換分頁，更新主題色 |
 | `toggleSection(id)` | 展開/收合設定區塊 |
-| `hexToUint8Array(hexString)` | 將 MiniMax API 返回的 hex 音頻轉為 Uint8Array |
-
-### TTS 函式
-
-| 函式 | 功能 |
-|------|------|
-| `ttsInsertText(text)` | 插入範例文字到 TTS |
-
-### 對話合成函式（掛載於 window 供 inline onclick 使用）
-
-| 函式 | 功能 |
-|------|------|
-| `window.dialogFormatJson()` | 格式化 JSON輸入 |
-| `window.dialogLoadSample()` | 載入範例對話 JSON |
-| `window.dialogParseJson()` | 解析 JSON，提取角色，切換到表格模式 |
-| `window.dialogExportJson()` | 下載表格內容為 JSON檔案 |
-| `window.dialogBackToJson()` | 返回 JSON輸入模式 |
-| `window.dialogAddRow()` | 新增對話行 |
-| `window.dialogUndoDelete()` | 復原刪除的對話 |
-| `window.dialogMergeAndDownload()` | 合併已生成音檔並下載 |
-| `dialogRenderTable()` | 渲染表格（內部函式） |
-| `dialogRenderVoiceMapping()` | 渲染角色音色配對（內部函式） |
-| `dialogGenerateRow(idx)` | 獨立生成單行對話（內部函式） |
+| `callMinimax({...})` | 統一 API 呼叫，支援官方/DMXAPI 自動備援 |
+| `hexToUint8Array(hexString)` | hex 音頻轉 Uint8Array |
 | `audioBufferToWav(buffer)` | AudioBuffer 轉 WAV Blob |
+| `ttsBuildOfficialPayload()` | 建構官方 TTS payload |
+| `ttsTransformForProvider()` | 按 provider 轉換 TTS payload 格式 |
+| `ttsResolveAudio()` | 解碼 TTS 回應（hex 或 binary） |
 
-### 聲音複製函式
+### 粵語轉換函式（cantonese.js）
 
 | 函式 | 功能 |
 |------|------|
-| `vcSwitchSource(src)` | 切換聲音複製來源（upload/record） |
-| `vcToggleRecord()` | 錄音開始/停止（使用 MediaRecorder API） |
-| `vcBlobToWav(blob)` | 將錄音 blob 轉換為 WAV 格式 |
+| `window.cantoneseConvert()` | 執行粵語轉換（LLM 呼叫） |
+| `window.cantoneseToggle()` | 切換顯示原文/轉換後文本 |
+| `window.cantoneseToggleDict()` | 展開/收合 TTS 內嵌詞典面板 |
+| `window.cantonesePromptSave()` | 儲存自訂系統提示詞 |
+| `window.cantonesePromptReset()` | 恢復預設提示詞 |
+| `window.dictSaveEntry()` | 新增/更新詞典條目（設定頁） |
+| `window.dictEditEntry(id)` | 編輯詞典條目 |
+| `window.dictDeleteEntry(id)` | 刪除詞典條目 |
+| `window.ttsDictSaveEntry()` | 新增/更新詞典條目（TTS 內嵌面板） |
+| `window.ttsDictEditEntry(id)` | 編輯詞典條目（TTS 內嵌面板） |
+| `window.ttsDictDeleteEntry(id)` | 刪除詞典條目（TTS 內嵌面板） |
+| `window.dictToggleSelect(id, checked)` | 切換單筆條目選取狀態 |
+| `window.dictSelectAll(checked)` | 全選/取消全選目前顯示的條目 |
+| `window.dictDeleteSelected()` | 刪除所有已選條目 |
+| `window.dictExportExcel()` | 匯出詞典為 xlsx 檔案 |
+| `window.dictImportExcel(input)` | 匯入 xlsx/csv 檔案（詢問覆蓋/追加） |
 
-### 聲音管理函式
+### 對話合成函式（dialog.js）
+
+| 函式 | 功能 |
+|------|------|
+| `window.dialogParseJson()` | 解析 JSON，提取角色 |
+| `window.dialogMergeAndDownload()` | 合併已生成音檔並下載 |
+| `window.dialogExportJson()` | 下載表格內容為 JSON |
+| `window.dialogBackToJson()` | 返回 JSON 輸入模式 |
+
+### 聲音管理函式（voice-management.js）
 
 | 函式 | 功能 |
 |------|------|
 | `vmFetchVoices()` | 取得聲音列表 |
-| `vmSetFilter(type)` | 設定聲音篩選條件 |
 | `vmPreviewVoice(voiceId, idx, lang)` | 預覽聲音 |
 | `vmDeleteVoice(voiceId, voiceType, btn)` | 刪除聲音 |
 
-### 生成歷史函式（IndexedDB）
+### 生成歷史函式（history.js，IndexedDB）
 
 | 函式 | 功能 |
 |------|------|
-| `historyOpenDB()` | 開啟 IndexedDB 連線 |
-| `historySave(type, label, blob, filename)` | 储存生成記錄 |
+| `historySave(type, label, blob, filename)` | 儲存生成記錄 |
 | `historyGetAll()` | 取得所有歷史記錄 |
 | `historyDeleteItem(id, btn)` | 刪除單筆記錄 |
 
-### 聲音設計函式
+## localStorage 鍵值
 
-| 函式 | 功能 |
-|------|------|
-| `vdApplyVoice()` | 套用聲音設計結果到 TTS |
-| `vdCopyVoiceId()` | 複製 Voice ID |
+| Key | 用途 |
+|-----|------|
+| `minimax_api_key` | 官方 API Key |
+| `minimax_dmxapi_key` | DMXAPI Key |
+| `minimax_cantonese_model` | 粵語轉換 LLM 模型（預設 `qwen3.5-flash`） |
+| `minimax_cantonese_prompt` | 粵語轉換系統提示詞（可自訂） |
+| `minimax_cantonese_thinking` | 思考模式開關（`true`/`false`，預設關閉） |
+| `minimax_cantonese_dict` | 多音字詞典（JSON 陣列，上限 500 筆） |
 
 ## CSS 主題色變數
 
-| 功能 | 變數名 |顏色 |
+| 功能 | 變數名 | 顏色 |
 |------|--------|------|
 | 語音合成 | `--tts-accent`, `--tts-gradient` | 藍色 |
 | 對話合成 | `--dialog-accent`, `--dialog-gradient` | 橙色 |
@@ -114,20 +129,13 @@ PORT=8080 npm start
 | 聲音設計 | `--vd-accent`, `--vd-gradient` | 橙色 |
 | 聲音管理 | `--voices-accent`, `--voices-gradient` | 綠色 |
 | 生成歷史 | `--history-accent`, `--history-gradient` | 淺藍色 |
-
-## 對話合成 JSON 格式
-
-```json
-[
-  { "speaker": "aoede", "text": "大家好！" },
-  { "speaker": "puck", "text": "歡迎收聽！" }
-]
-```
-
-每個項目需包含 `speaker`（角色名）和 `text`（對話內容）。
+| 設定 | `--settings-accent`, `--settings-gradient` | 灰色 |
 
 ## 開發注意事項
 
-- 所有 inline `onclick` 使用的函式必須掛載到 `window`（如 `window.dialogParseJson = function() {...}`）
-- 事件監聽器內使用 `e.currentTarget`而非 `e.target` 以避免點擊子元素（如 SVG）時出錯
+- 所有 inline `onclick` 使用的函式必須掛載到 `window`（如 `window.cantoneseConvert = function() {...}`）
+- 事件監聽器內使用 `e.currentTarget` 而非 `e.target` 以避免點擊子元素出錯
 - 音頻格式轉換：MiniMax API 返回 MP3 hex，可用 `AudioContext.decodeAudioData()` 轉為 WAV
+- ES Module：所有 JS 檔案使用 `import`/`export`，透過 `<script type="module">` 載入
+- SheetJS（CDN）：Excel 匯出/匯入功能依賴 SheetJS，透過 `<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js">` 載入。`window.XLSX` 為全域物件
+- 詞典面板有兩套 CRUD（設定頁 `dict*` 和 TTS 內嵌 `ttsDict*`），共用同一份 localStorage 資料和同一個 `selectedIds` Set。操作後需同時呼叫 `dictRenderList()` 和 `ttsDictRenderList()` 保持同步

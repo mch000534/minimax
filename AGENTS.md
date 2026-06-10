@@ -4,7 +4,7 @@ This file provides guidance to Qoder (qoder.com) when working with code in this 
 
 ## 專案概述
 
-MiniMax AI Studio — 單頁應用程式（SPA），提供 MiniMax AI API 的 Web 介面。前端（HTML + CSS + JS）全部集中在一個檔案 `minimax_studio.html`，由 Express 代理伺服器 `server.js` 提供服務。
+MiniMax AI Studio — 單頁應用程式（SPA），提供 MiniMax AI API 的 Web 介面。前端採用模組化 JS 架構，由 Express 代理伺服器 `server.js` 提供服務。
 
 ## 常用指令
 
@@ -18,22 +18,57 @@ PORT=8080 npm start  # 指定埠號啟動
 
 ## 架構
 
-只有兩個核心檔案：
+### 核心檔案
 
-- **`minimax_studio.html`**（~3848 行）— 整個 SPA：HTML 結構、CSS 主題、所有 JavaScript 邏輯。`<script>` 區塊從第 1827 行開始。
-- **`server.js`** — Express 伺服器，提供靜態檔案並代理 `/api/minimax/*` → `https://api.minimax.io/v1`。
+- **`minimax_studio.html`** — 整個 SPA 的 HTML 結構，CSS 引用 `css/styles.css`，JS 透過 `<script type="module" src="js/app.js">` 載入
+- **`css/styles.css`** — 所有樣式，使用 CSS 變數定義主題色
+- **`server.js`** — Express 伺服器，提供靜態檔案並代理 `/api/minimax/*` → `https://api.minimax.io/v1`
+- **SheetJS（CDN）** — 用於詞典 Excel 匯出/匯入（`xlsx-0.20.3`，透過 CDN 載入）
 
-**重要**：Proxy 已建置但前端目前直接呼叫 `https://api.minimax.io/v1/*`（共 10 處 fetch），繞過代理。若需改用代理保護金鑰，將 HTML 中所有 `https://api.minimax.io/v1` 替換為 `/api/minimax`。
+### JS 模組（`js/` 目錄）
 
-API 金鑰儲存在瀏覽器 `localStorage`（key: `minimax_api_key`）。生成歷史使用 IndexedDB（資料庫名 `minimax_history_db`，store 名 `history`）。
+| 模組 | 功能 |
+|------|------|
+| `app.js` | 入口，按順序初始化所有模組 |
+| `shared.js` | 共享狀態、Provider 抽象（官方/DMXAPI）、`callMinimax()` 自動備援、TTS payload 工具、API Key 管理 |
+| `tts.js` | TTS 分頁邏輯 |
+| `cantonese.js` | 粵語轉換（LLM 呼叫）、多音字詞典 CRUD、批次選取刪除、Excel 匯出/匯入、系統提示詞管理 |
+| `music.js` | 音樂生成（DMXAPI only） |
+| `dialog.js` | 對話合成（多角色 JSON） |
+| `voice-clone.js` | 聲音複製（上傳/錄音） |
+| `voice-design.js` | 聲音設計（文字描述） |
+| `voice-management.js` | 聲音列表管理 |
+| `history.js` | IndexedDB 生成歷史 |
+
+**初始化順序**（`app.js`）：shared → history → cantonese → tts → music → voice-clone → voice-design → voice-management → dialog
+
+### 儲存
+
+- **localStorage**：API 金鑰（`minimax_api_key`、`minimax_dmxapi_key`）、粵語轉換設定（`minimax_cantonese_model`、`minimax_cantonese_prompt`、`minimax_cantonese_thinking`、`minimax_cantonese_dict`）
+- **IndexedDB**：生成歷史（`minimax_history_db`，store: `history`）
+
+### Provider 抽象
+
+`shared.js` 定義 `PROVIDERS` 物件，支援官方 MiniMax 和 DMXAPI 兩個來源。`callMinimax()` 預設先嘗試官方，失敗時自動切換 DMXAPI。
+
+| 功能 | 官方路徑 | DMXAPI 路徑 | 備註 |
+|------|----------|-------------|------|
+| TTS | `/t2a_v2` | `/audio/speech`（2.6）或 `/responses`（2.8） | 自動備援 |
+| 音樂 | — | `/responses` | DMXAPI only |
+| 粵語轉換 | — | `/chat/completions` | DMXAPI only |
+| 聲音複製 | `/files/upload` + `/voice_clone` | `/files/upload`（備援） | 建立聲音僅官方 |
+| 聲音設計 | `/voice_design` | — | 官方 only |
+| 聲音管理 | `/get_voice`、`/delete_voice` | — | 官方 only |
 
 ## 關鍵開發模式
 
-- **Inline onclick 處理器**：在 `onclick` 屬性中使用的函式必須掛載到 `window`（如 `window.dialogParseJson = function() {...}`）。僅內部使用的函式不需要。
+- **Inline onclick 處理器**：在 `onclick` 屬性中使用的函式必須掛載到 `window`（如 `window.cantoneseConvert`、`window.dictSaveEntry`）。僅內部使用的函式不需要。
 - **事件監聽器**：使用 `e.currentTarget` 而非 `e.target`，避免點擊子元素（SVG、圖示）時出錯。
 - **音頻處理管線**：MiniMax API 回傳 hex 編碼的 MP3。轉換流程：`hexToUint8Array()` → `AudioContext.decodeAudioData()` → `audioBufferToWav()` 輸出 WAV。
-- **分頁主題色**：`switchTab(tabName)` 根據當前分頁更新 CSS 變數 `--active-accent` / `--active-gradient`。分頁名稱對應：`tts`、`music`、`voice-clone`、`voice-design`、`history`、`dialog`、`voices`。各功能在 `:root` 定義獨立的 accent/gradient 變數。
-- **對話合成流程**：JSON 輸入 → `dialogParseJson()` 提取角色 → 表格編輯模式 → 逐段或批次生成 → 可選合併下載（`window.dialogMergeAndDownload()`）。
+- **分頁主題色**：`switchTab(tabName)` 根據當前分頁更新 CSS 變數 `--active-accent` / `--active-gradient`。分頁名稱：`tts`、`music`、`voice-clone`、`voice-design`、`history`、`dialog`、`voices`、`settings`。
+- **粵語轉換流程**：TTS 輸入文字 → 載入詞典 → 組合 system prompt（含詞典參考表） → `callMinimax({ dmxapiPath: '/chat/completions' })` → 結果回填 → 可切換原文/轉換後 → 可展開內嵌詞典面板即時調整
+- **詞典管理**：設定頁和 TTS 內嵌面板共用同一份 localStorage 資料。支援多選刪除（checkbox + 全選 + 批次刪除列）、Excel 匯出（SheetJS `XLSX.writeFile`）、Excel 匯入（覆蓋/追加選擇，欄位支援中英文）
+- **對話合成流程**：JSON 輸入 → `dialogParseJson()` 提取角色 → 表格編輯模式 → 逐段或批次生成 → 可選合併下載（`window.dialogMergeAndDownload()`）
 
 ## API 端點
 
@@ -46,8 +81,9 @@ API 金鑰儲存在瀏覽器 `localStorage`（key: `minimax_api_key`）。生成
 | 聲音設計 | `/v1/voice_design` | POST |
 | 取得聲音列表 | `/v1/get_voice` | POST |
 | 刪除聲音 | `/v1/delete_voice` | POST |
+| Chat Completions（粵語轉換） | `/v1/chat/completions`（DMXAPI） | POST |
 
-所有端點使用 `Authorization: Bearer ${apiKey}` header。
+官方端點使用 `Authorization: Bearer ${apiKey}`，DMXAPI 使用 `Authorization: ${apiKey}`（無 Bearer 前綴）。
 
 ## 對話合成 JSON 格式
 
