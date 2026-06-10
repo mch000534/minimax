@@ -34,7 +34,7 @@ PORT=8080 npm start  # 指定埠號啟動
 | `tts.js` | TTS 分頁邏輯 |
 | `cantonese.js` | 粵語轉換（LLM 呼叫）、多音字詞典 CRUD、批次選取刪除、Excel 匯出/匯入、系統提示詞管理 |
 | `music.js` | 音樂生成（DMXAPI only） |
-| `dialog.js` | 對話合成（多角色 JSON） |
+| `dialog.js` | 對話合成（多角色 JSON）、粵語轉換（匯入 `cantonese.js` 的 `callChatCompletion` / `getSystemPrompt`） |
 | `voice-clone.js` | 聲音複製（上傳/錄音） |
 | `voice-design.js` | 聲音設計（文字描述） |
 | `voice-management.js` | 聲音列表管理 |
@@ -68,7 +68,7 @@ PORT=8080 npm start  # 指定埠號啟動
 - **分頁主題色**：`switchTab(tabName)` 根據當前分頁更新 CSS 變數 `--active-accent` / `--active-gradient`。分頁名稱：`tts`、`music`、`voice-clone`、`voice-design`、`history`、`dialog`、`voices`、`settings`。
 - **粵語轉換流程**：TTS 輸入文字 → 載入詞典 → 組合 system prompt（含詞典參考表） → `callMinimax({ dmxapiPath: '/chat/completions' })` → 結果回填 → 可切換原文/轉換後 → 可展開內嵌詞典面板即時調整
 - **詞典管理**：設定頁和 TTS 內嵌面板共用同一份 localStorage 資料。支援多選刪除（checkbox + 全選 + 批次刪除列）、Excel 匯出（SheetJS `XLSX.writeFile`）、Excel 匯入（覆蓋/追加選擇，欄位支援中英文）
-- **對話合成流程**：JSON 輸入 → `dialogParseJson()` 提取角色 → 表格編輯模式 → 逐段或批次生成 → 可選合併下載（`window.dialogMergeAndDownload()`）
+- **對話合成流程**：JSON 輸入 → 可選「粵語轉換」（`window.dialogCantoneseConvert`，逐段呼叫 LLM）→ `dialogParseJson()` 提取角色 → 表格編輯模式 → 可選「粵語轉換」（`window.dialogTableCantoneseConvert`）→ 逐段或批次生成 → 可選合併下載（`window.dialogMergeAndDownload()`）
 
 ## API 端點
 

@@ -441,9 +441,10 @@
                             <div class="input-group" style="flex-grow: 1; display: flex; flex-direction: column;">
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                                     <label style="margin-bottom: 0;">JSON 對話內容</label>
-                                    <div style="display: flex; gap: 8px;">
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                                         <button class="tool-btn" onclick="dialogCopyPrompt()" style="font-size: 12px;">複製提示詞</button>
                                         <button class="tool-btn" onclick="dialogFormatJson()" style="font-size: 12px;">格式化</button>
+                                        <button id="dialog-cantonese-btn" class="tool-btn cantonese-btn" onclick="dialogCantoneseConvert()" style="font-size: 12px;">粵語轉換</button>
                                         <button class="tool-btn" onclick="dialogLoadSample()" style="font-size: 12px;">載入範例</button>
                                     </div>
                                 </div>
@@ -474,6 +475,7 @@
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                                 <div style="color: var(--text-secondary); font-size: 13px;">對話內容（可拖曳≡排序）</div>
                                 <div style="display: flex; gap: 8px;">
+                                    <button id="dialog-table-cantonese-btn" class="tool-btn cantonese-btn" onclick="dialogTableCantoneseConvert()" style="font-size: 12px;">粵語轉換</button>
                                     <button class="tool-btn" onclick="dialogExportJson()" style="font-size: 12px;">匯出 JSON</button>
                                     <button class="tool-btn" onclick="dialogBackToJson()" style="font-size: 12px;">返回編輯</button>
                                 </div>

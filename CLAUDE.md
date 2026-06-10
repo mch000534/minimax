@@ -27,7 +27,7 @@ js/
   cantonese.js             # 粵語轉換、詞典 CRUD、提示詞管理
   tts.js                   # TTS 分頁邏輯
   music.js                 # 音樂生成
-  dialog.js                # 對話合成
+  dialog.js                # 對話合成、粵語轉換（匯入 cantonese.js）
   voice-clone.js           # 聲音複製
   voice-design.js          # 聲音設計
   voice-management.js      # 聲音列表管理
@@ -87,6 +87,8 @@ PORT=8080 npm start
 | 函式 | 功能 |
 |------|------|
 | `window.dialogParseJson()` | 解析 JSON，提取角色 |
+| `window.dialogCantoneseConvert()` | 粵語轉換（JSON 輸入模式，逐段轉換 textarea 中的對話文字） |
+| `window.dialogTableCantoneseConvert()` | 粵語轉換（表格編輯模式，逐段轉換 dialogParsedData 並重新渲染表格） |
 | `window.dialogMergeAndDownload()` | 合併已生成音檔並下載 |
 | `window.dialogExportJson()` | 下載表格內容為 JSON |
 | `window.dialogBackToJson()` | 返回 JSON 輸入模式 |
@@ -139,3 +141,4 @@ PORT=8080 npm start
 - ES Module：所有 JS 檔案使用 `import`/`export`，透過 `<script type="module">` 載入
 - SheetJS（CDN）：Excel 匯出/匯入功能依賴 SheetJS，透過 `<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js">` 載入。`window.XLSX` 為全域物件
 - 詞典面板有兩套 CRUD（設定頁 `dict*` 和 TTS 內嵌 `ttsDict*`），共用同一份 localStorage 資料和同一個 `selectedIds` Set。操作後需同時呼叫 `dictRenderList()` 和 `ttsDictRenderList()` 保持同步
+- `cantonese.js` 匯出 `callChatCompletion` 和 `getSystemPrompt`，供 `dialog.js` 匯入實作對話粵語轉換。`cantonese.js` 必須在 `dialog.js` 之前初始化（`app.js` 已確保順序）

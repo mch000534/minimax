@@ -518,6 +518,7 @@ window.dictImportExcel = function (input) {
 
 // ─── Init ────────────────────────────────────────────────────────────────────
 
+export { callChatCompletion, getSystemPrompt };
 export function init() {
     const modelSelect = document.getElementById('cantonese-model-select');
     const modelCustom = document.getElementById('cantonese-model-custom');

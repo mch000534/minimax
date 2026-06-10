@@ -13,6 +13,7 @@ import {
     ttsBuildOfficialPayload,
     ttsTransformForProvider,
 } from './shared.js';
+import { callChatCompletion, getSystemPrompt } from './cantonese.js';
 
 // ─── Module-scoped Variables ────────────────────────────────────────────────────
 
@@ -668,6 +669,105 @@ window.dialogCopyPrompt = function() {
         document.body.removeChild(textarea);
         alert('提示詞已複製到剪貼板！');
     });
+};
+
+window.dialogCantoneseConvert = async function() {
+    const textarea = document.getElementById('dialog-input');
+    const jsonStr = textarea.value.trim();
+    const statusEl = document.getElementById('dialog-status');
+    const btn = document.getElementById('dialog-cantonese-btn');
+
+    if (!jsonStr) {
+        statusEl.textContent = '請先輸入 JSON 對話內容';
+        statusEl.style.color = '#ff6b6b';
+        return;
+    }
+
+    let data;
+    try {
+        data = JSON.parse(jsonStr);
+        if (!Array.isArray(data) || data.length === 0) throw new Error('JSON 需為非空陣列');
+        for (const item of data) {
+            if (!item.speaker || !item.text) throw new Error('每項需含 speaker 和 text');
+        }
+    } catch (e) {
+        statusEl.textContent = 'JSON 格式錯誤：' + e.message;
+        statusEl.style.color = '#ff6b6b';
+        return;
+    }
+
+    btn.disabled = true;
+    const originalText = btn.textContent;
+    const modelEl = document.getElementById('cantonese-model-select');
+    const model = (modelEl && modelEl.value) || localStorage.getItem('minimax_cantonese_model') || 'qwen3.5-flash';
+    const systemMsg = getSystemPrompt();
+
+    try {
+        for (let i = 0; i < data.length; i++) {
+            btn.textContent = `轉換中 (${i + 1}/${data.length})...`;
+            statusEl.textContent = `粵語轉換：${data[i].speaker} - "${data[i].text.substring(0, 30)}..."`;
+            statusEl.style.color = 'var(--dialog-accent)';
+
+            let output = await callChatCompletion(model, [
+                { role: 'system', content: systemMsg },
+                { role: 'user', content: `請將以下文字轉換為粵語口語：\n\n${data[i].text}` },
+            ]);
+            output = output.trim().replace(/^(轉換結果|粵語版本|以下係)[：:]\s*/i, '');
+            data[i].text = output;
+        }
+
+        textarea.value = JSON.stringify(data, null, 2);
+        statusEl.textContent = `✓ 粵語轉換完成！共 ${data.length} 段對話`;
+        statusEl.style.color = 'var(--dialog-accent)';
+    } catch (e) {
+        statusEl.textContent = '粵語轉換失敗：' + e.message;
+        statusEl.style.color = '#ff6b6b';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
+};
+
+window.dialogTableCantoneseConvert = async function() {
+    if (!dialogParsedData || !dialogParsedData.dialogs.length) {
+        alert('請先解析 JSON');
+        return;
+    }
+
+    const btn = document.getElementById('dialog-table-cantonese-btn');
+    const statusEl = document.getElementById('dialog-status');
+    btn.disabled = true;
+    const originalText = btn.textContent;
+    const modelEl = document.getElementById('cantonese-model-select');
+    const model = (modelEl && modelEl.value) || localStorage.getItem('minimax_cantonese_model') || 'qwen3.5-flash';
+    const systemMsg = getSystemPrompt();
+
+    try {
+        for (let i = 0; i < dialogParsedData.dialogs.length; i++) {
+            btn.textContent = `轉換中 (${i + 1}/${dialogParsedData.dialogs.length})...`;
+            statusEl.textContent = `粵語轉換：${dialogParsedData.dialogs[i].speaker} - "${dialogParsedData.dialogs[i].text.substring(0, 30)}..."`;
+            statusEl.style.color = 'var(--dialog-accent)';
+
+            let output = await callChatCompletion(model, [
+                { role: 'system', content: systemMsg },
+                { role: 'user', content: `請將以下文字轉換為粵語口語：\n\n${dialogParsedData.dialogs[i].text}` },
+            ]);
+            output = output.trim().replace(/^(轉換結果|粵語版本|以下係)[：:]\s*/i, '');
+            dialogParsedData.dialogs[i].text = output;
+        }
+
+        // Sync back to textarea and re-render table
+        document.getElementById('dialog-input').value = JSON.stringify(dialogParsedData.dialogs, null, 2);
+        dialogRenderTable();
+        statusEl.textContent = `✓ 粵語轉換完成！共 ${dialogParsedData.dialogs.length} 段對話`;
+        statusEl.style.color = 'var(--dialog-accent)';
+    } catch (e) {
+        statusEl.textContent = '粵語轉換失敗：' + e.message;
+        statusEl.style.color = '#ff6b6b';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+    }
 };
 
 window.dialogParseJson = function() {
