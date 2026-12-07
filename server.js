@@ -4,7 +4,8 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const path = require('path');
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 8080;
+const HOST = '0.0.0.0';
 
 // Enable CORS for all routes
 app.use(cors());
@@ -30,7 +31,7 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'minimax_studio.html'));
 });
 
-app.listen(PORT, () => {
-    console.log(`Server is running heavily on http://localhost:${PORT}`);
-    console.log(`Proxy endpoint: http://localhost:${PORT}/api/minimax -> https://api.minimax.io/v1`);
+app.listen(PORT, HOST, () => {
+    console.log(`Server is running on http://${HOST}:${PORT}`);
+    console.log(`Proxy endpoint: http://${HOST}:${PORT}/api/minimax -> https://api.minimax.io/v1`);
 });
