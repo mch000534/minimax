@@ -33,6 +33,7 @@ export function switchTab(tabName) {
         'voice-design': ['--vd-accent', '--vd-gradient'],
         'history': ['--history-accent', '--history-gradient'],
         'dialog': ['--dialog-accent', '--dialog-gradient'],
+        'subtitle': ['--subtitle-accent', '--subtitle-gradient'],
         'settings': ['--settings-accent', '--settings-gradient'],
     };
     if (tabMap[tabName]) {

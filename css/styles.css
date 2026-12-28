@@ -24,6 +24,9 @@
             --dialog-accent: #f76707;
             --dialog-gradient: linear-gradient(135deg, #f76707 0%, #e8590c 100%);
 
+            --subtitle-accent: #0ca678;
+            --subtitle-gradient: linear-gradient(135deg, #0ca678 0%, #087f5b 100%);
+
             --settings-accent: #868e96;
             --settings-gradient: linear-gradient(135deg, #868e96 0%, #495057 100%);
 

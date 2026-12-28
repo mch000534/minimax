@@ -80,6 +80,7 @@ export function init() {
         music:        { label: '音樂',   color: 'var(--music-accent)' },
         voice_design: { label: '聲音設計', color: 'var(--vd-accent)'  },
         dialog:       { label: '對話合成', color: 'var(--dialog-accent)' },
+        subtitle:     { label: '字幕配音', color: 'var(--subtitle-accent)' },
     };
 
     async function _historyRender() {

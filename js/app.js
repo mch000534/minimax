@@ -8,6 +8,7 @@ import { init as initVoiceManagement } from './voice-management.js';
 import { init as initHistory } from './history.js';
 import { init as initDialog } from './dialog.js';
 import { init as initCantonese } from './cantonese.js';
+import { init as initSubtitle } from './subtitle.js';
 
 // Initialize all modules in order
 // shared.js must come first (sets up API key, window.switchTab, etc.)
@@ -22,3 +23,4 @@ initVoiceClone();
 initVoiceDesign();
 initVoiceManagement();
 initDialog();
+initSubtitle();

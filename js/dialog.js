@@ -28,7 +28,7 @@ let dialogLastBuffers = null;
 
 // ─── Voice Options ──────────────────────────────────────────────────────────────
 
-const dialogVoiceOptions = `
+export const dialogVoiceOptions = `
     <optgroup label="Cantonese (粵語)">
         <option value="Cantonese_ProfessionalHost（F)">Professional Host F (專業女主持)</option>
         <option value="Cantonese_GentleLady">Gentle Lady (溫柔女士)</option>
@@ -77,7 +77,7 @@ const dialogVoiceOptions = `
 
 // ─── Audio Utility Functions ────────────────────────────────────────────────────
 
-function normalizeAudioBuffer(buffer) {
+export function normalizeAudioBuffer(buffer) {
     let sumSq = 0;
     let sampleCount = 0;
     for (let ch = 0; ch < buffer.numberOfChannels; ch++) {

@@ -35,12 +35,13 @@ PORT=8080 npm start  # 指定埠號啟動
 | `cantonese.js` | 粵語轉換（LLM 呼叫）、多音字詞典 CRUD、批次選取刪除、Excel 匯出/匯入、系統提示詞管理 |
 | `music.js` | 音樂生成（DMXAPI only） |
 | `dialog.js` | 對話合成（多角色 JSON）、粵語轉換（匯入 `cantonese.js` 的 `callChatCompletion` / `getSystemPrompt`） |
+| `subtitle.js` | 字幕配音（SRT 上傳/拖曳、按時間碼逐段生成、超長警告、時間軸對齊合併 WAV；匯入 `dialog.js` 的 `dialogVoiceOptions` / `normalizeAudioBuffer`） |
 | `voice-clone.js` | 聲音複製（上傳/錄音） |
 | `voice-design.js` | 聲音設計（文字描述） |
 | `voice-management.js` | 聲音列表管理 |
 | `history.js` | IndexedDB 生成歷史 |
 
-**初始化順序**（`app.js`）：shared → history → cantonese → tts → music → voice-clone → voice-design → voice-management → dialog
+**初始化順序**（`app.js`）：shared → history → cantonese → tts → music → voice-clone → voice-design → voice-management → dialog → subtitle
 
 ### 儲存
 
@@ -65,7 +66,7 @@ PORT=8080 npm start  # 指定埠號啟動
 - **Inline onclick 處理器**：在 `onclick` 屬性中使用的函式必須掛載到 `window`（如 `window.cantoneseConvert`、`window.dictSaveEntry`）。僅內部使用的函式不需要。
 - **事件監聽器**：使用 `e.currentTarget` 而非 `e.target`，避免點擊子元素（SVG、圖示）時出錯。
 - **音頻處理管線**：MiniMax API 回傳 hex 編碼的 MP3。轉換流程：`hexToUint8Array()` → `AudioContext.decodeAudioData()` → `audioBufferToWav()` 輸出 WAV。
-- **分頁主題色**：`switchTab(tabName)` 根據當前分頁更新 CSS 變數 `--active-accent` / `--active-gradient`。分頁名稱：`tts`、`music`、`voice-clone`、`voice-design`、`history`、`dialog`、`voices`、`settings`。
+- **分頁主題色**：`switchTab(tabName)` 根據當前分頁更新 CSS 變數 `--active-accent` / `--active-gradient`。分頁名稱：`tts`、`music`、`voice-clone`、`voice-design`、`history`、`dialog`、`subtitle`、`voices`、`settings`。
 - **粵語轉換流程**：TTS 輸入文字 → 載入詞典 → 組合 system prompt（含詞典參考表） → `callMinimax({ dmxapiPath: '/chat/completions' })` → 結果回填 → 可切換原文/轉換後 → 可展開內嵌詞典面板即時調整
 - **詞典管理**：設定頁和 TTS 內嵌面板共用同一份 localStorage 資料。支援多選刪除（checkbox + 全選 + 批次刪除列）、Excel 匯出（SheetJS `XLSX.writeFile`）、Excel 匯入（覆蓋/追加選擇，欄位支援中英文）
 - **對話合成流程**：JSON 輸入 → 可選「粵語轉換」（`window.dialogCantoneseConvert`，逐段呼叫 LLM）→ `dialogParseJson()` 提取角色 → 表格編輯模式 → 可選「粵語轉換」（`window.dialogTableCantoneseConvert`）→ 逐段或批次生成 → 可選合併下載（`window.dialogMergeAndDownload()`）
