@@ -2135,7 +2135,7 @@ In a familiar corner, a stranger gazes</textarea>
                     <div class="scroll-content">
                         <div class="view-header">
                             <h1 style="background: var(--settings-gradient); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;">設定</h1>
-                            <p style="color:var(--text-secondary); font-size:14px;">API 金鑰管理（預設使用官方 MiniMax，官方失敗時自動切換 DMXAPI）</p>
+                            <p style="color:var(--text-secondary); font-size:14px;">API 金鑰管理（可手動排序三個來源的嘗試順序，失敗時自動備援）</p>
                         </div>
 
                         <div class="input-group">
@@ -2154,6 +2154,25 @@ In a familiar corner, a stranger gazes</textarea>
                             <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">非官方代理金鑰，支援 speech-2.6 / speech-2.8 / music-2.5 / voice_clone</p>
                         </div>
 
+                        <div class="input-group" style="margin-top:20px;">
+                            <label style="margin-bottom:8px; display:block;">自訂 OpenAI 相容 API</label>
+                            <div style="display:flex; flex-direction:column; gap:8px; max-width:400px;">
+                                <input type="text" id="custom-api-base-url" class="api-key-input" placeholder="Base URL（例：https://your-api.example.com/v1）">
+                                <input type="password" id="custom-api-key" class="api-key-input" placeholder="API Key">
+                            </div>
+                            <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">任何 OpenAI 相容端點（認證用 Bearer）。僅用於 LLM 呼叫：粵語轉換（/chat/completions）與取得模型（/models），不用於語音或音樂生成。本地端點（如 Magpie）若無 CORS 支援，會自動透過本機伺服器代理——獨立版需先執行 npm start（port 8080）</p>
+                        </div>
+
+                        <div class="input-group" style="margin-top:20px;">
+                            <label style="margin-bottom:8px; display:block;">來源優先順序</label>
+                            <div style="display:flex; gap:8px; max-width:560px; flex-wrap:wrap;">
+                                <select id="provider-order-1" class="api-key-input" style="flex:1; min-width:150px; padding:8px 12px;"></select>
+                                <select id="provider-order-2" class="api-key-input" style="flex:1; min-width:150px; padding:8px 12px;"></select>
+                                <select id="provider-order-3" class="api-key-input" style="flex:1; min-width:150px; padding:8px 12px;"></select>
+                            </div>
+                            <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">由左至右為第一、第二、第三優先。只有已填 Key 的來源會參與；聲音複製/設計/管理僅官方支援</p>
+                        </div>
+
                         <div class="input-group" style="margin-top:24px;">
                             <button id="clear-api-key" class="tool-btn" style="padding:10px 20px; font-size:13px;">清除目前來源的 API Key</button>
                         </div>
@@ -2162,7 +2181,7 @@ In a familiar corner, a stranger gazes</textarea>
                         <div class="input-group" style="margin-top:30px;">
                             <div class="section-title" style="margin-bottom:15px;">粵語轉換設定</div>
                             <label style="margin-bottom:8px; display:block;">LLM 模型</label>
-                            <div style="display:flex; gap:8px; max-width:400px;">
+                            <div style="display:flex; gap:8px; max-width:480px;">
                                 <select id="cantonese-model-select" class="api-key-input" style="flex:1; padding:8px 12px;">
                                     <option value="qwen3.5-flash" selected>qwen3.5-flash（推薦，快速）</option>
                                     <option value="qwen3.5-plus">qwen3.5-plus（更高品質）</option>
@@ -2172,12 +2191,13 @@ In a familiar corner, a stranger gazes</textarea>
                                     <option value="gpt-4o">gpt-4o</option>
                                     <option value="custom">自訂模型...</option>
                                 </select>
+                                <button id="cantonese-fetch-models-btn" class="tool-btn" onclick="cantoneseFetchModels()" style="white-space:nowrap;">取得模型</button>
                             </div>
                             <input type="text" id="cantonese-model-custom" placeholder="輸入自訂模型名稱..."
                                    style="display:none; margin-top:8px; max-width:400px;"
                                    class="api-key-input">
                             <p style="font-size:11px; color:var(--text-secondary); margin-top:6px;">
-                                用於粵語轉換的 LLM 模型，透過 DMXAPI 呼叫
+                                用於粵語轉換的 LLM 模型，透過 DMXAPI 或自訂 OpenAI 相容 API 呼叫。按「取得模型」從端點 /models 載入可用清單（優先自訂 API）
                             </p>
 
                             <div style="display:flex; align-items:center; gap:12px; margin-top:16px;">
@@ -2397,8 +2417,44 @@ In a familiar corner, a stranger gazes</textarea>
       baseUrl: "https://www.dmxapi.cn/v1",
       authPrefix: "",
       storageKey: "minimax_dmxapi_key"
+    },
+    custom: {
+      id: "custom",
+      name: "\u81EA\u8A02 OpenAI \u76F8\u5BB9",
+      baseUrl: "",
+      authPrefix: "Bearer ",
+      storageKey: "minimax_custom_api_key"
     }
   };
+  function getCustomBaseUrl() {
+    return (localStorage.getItem("minimax_custom_base_url") || "").trim().replace(/\/+$/, "");
+  }
+  function getProviderOrder() {
+    const all = ["official", "dmxapi", "custom"];
+    const saved = (localStorage.getItem("minimax_provider_order") || "").split(",").map((s) => s.trim()).filter((id) => all.includes(id));
+    for (const id of all) if (!saved.includes(id)) saved.push(id);
+    return saved;
+  }
+  var CUSTOM_PROXY_FALLBACK = "http://localhost:8080";
+  async function fetchCustomApi(targetUrl, { method = "GET", headers = {}, body } = {}) {
+    const viaProxy = (base) => fetch(`${base}/api/custom-proxy`, {
+      method,
+      headers: { ...headers, "X-Target-URL": targetUrl },
+      body
+    });
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      return viaProxy("");
+    }
+    try {
+      return await fetch(targetUrl, { method, headers, body });
+    } catch {
+      try {
+        return await viaProxy(CUSTOM_PROXY_FALLBACK);
+      } catch {
+        throw new Error("\u7121\u6CD5\u547C\u53EB\u81EA\u8A02 API\uFF08\u700F\u89BD\u5668\u8DE8\u57DF\u9650\u5236\uFF09\u3002\u8ACB\u5148\u57F7\u884C npm start \u555F\u52D5\u672C\u6A5F\u4EE3\u7406\uFF08port 8080\uFF09\uFF0C\u6216\u6539\u7528\u4E3B\u61C9\u7528\u9801\u9762");
+      }
+    }
+  }
   async function _doFetch({ cfg, apiKey, path, method, payload, headers, isFormData, rawResponse, sse, signal, providerId }) {
     const url = `${cfg.baseUrl}${path}`;
     const h = { ...headers };
@@ -2408,12 +2464,8 @@ In a familiar corner, a stranger gazes</textarea>
       h["Cache-Control"] = "no-cache";
     }
     if (!isFormData) h["Content-Type"] = "application/json";
-    const res = await fetch(url, {
-      method,
-      headers: h,
-      body: isFormData ? payload : payload ? JSON.stringify(payload) : void 0,
-      signal
-    });
+    const fetchBody = isFormData ? payload : payload ? JSON.stringify(payload) : void 0;
+    const res = cfg.id === "custom" ? await fetchCustomApi(url, { method, headers: h, body: fetchBody }) : await fetch(url, { method, headers: h, body: fetchBody, signal });
     if (rawResponse) {
       if (!res.ok) {
         const text = await res.text().catch(() => "");
@@ -2444,46 +2496,29 @@ In a familiar corner, a stranger gazes</textarea>
     signal,
     noFallback = false
   } = {}) {
-    const officialKey = localStorage.getItem("minimax_api_key") || "";
-    const dmxKey = localStorage.getItem("minimax_dmxapi_key") || "";
-    if (!officialKey && !dmxKey) throw new Error("\u7F3A\u5C11 API Key\uFF0C\u8ACB\u5728\u8A2D\u5B9A\u9801\u586B\u5165");
+    const keys = {
+      official: localStorage.getItem("minimax_api_key") || "",
+      dmxapi: localStorage.getItem("minimax_dmxapi_key") || "",
+      custom: localStorage.getItem("minimax_custom_api_key") || ""
+    };
+    const customBaseUrl = getCustomBaseUrl();
+    if (!keys.official && !keys.dmxapi && !keys.custom) throw new Error("\u7F3A\u5C11 API Key\uFF0C\u8ACB\u5728\u8A2D\u5B9A\u9801\u586B\u5165");
     const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-    if (officialKey && officialPath) {
-      try {
-        let payload = body;
-        let resolvedPath = officialPath;
-        if (transformBody) {
-          const t = transformBody(payload, "official");
-          if (t && typeof t === "object" && ("body" in t || "path" in t)) {
-            if ("body" in t) payload = t.body;
-            if ("path" in t && t.path) resolvedPath = t.path;
-          } else {
-            payload = t;
-          }
-        }
-        return await _doFetch({
-          cfg: PROVIDERS.official,
-          apiKey: officialKey,
-          path: resolvedPath,
-          method,
-          payload,
-          headers: {},
-          isFormData,
-          rawResponse,
-          sse,
-          signal,
-          providerId: "official"
-        });
-      } catch (e) {
-        if (noFallback || !dmxKey || !dmxapiPath) throw e;
-      }
-    }
-    if (dmxKey && dmxapiPath) {
+    let lastError = null;
+    let attempted = false;
+    for (const id of getProviderOrder()) {
+      const path = id === "official" ? officialPath : dmxapiPath;
+      if (!keys[id]) continue;
+      if (id === "official" && !path) continue;
+      if (id !== "official" && !path && !transformBody) continue;
+      if (id === "custom" && !customBaseUrl) continue;
+      if (id === "custom" && path !== "/chat/completions") continue;
+      const cfg = id === "custom" ? { ...PROVIDERS.custom, baseUrl: customBaseUrl } : PROVIDERS[id];
       let payload = body;
-      let resolvedPath = dmxapiPath;
-      let dmxRawResponse = rawResponse;
+      let resolvedPath = path;
+      let useRawResponse = rawResponse;
       if (transformBody) {
-        const t = transformBody(payload, "dmxapi");
+        const t = transformBody(payload, id === "official" ? "official" : "dmxapi");
         if (t && typeof t === "object" && ("body" in t || "path" in t)) {
           if ("body" in t) payload = t.body;
           if ("path" in t && t.path) resolvedPath = t.path;
@@ -2491,22 +2526,31 @@ In a familiar corner, a stranger gazes</textarea>
           payload = t;
         }
       }
-      if (resolvedPath === "/audio/speech") dmxRawResponse = true;
-      return await _doFetch({
-        cfg: PROVIDERS.dmxapi,
-        apiKey: dmxKey,
-        path: resolvedPath,
-        method,
-        payload,
-        headers: {},
-        isFormData,
-        rawResponse: dmxRawResponse,
-        sse,
-        signal,
-        providerId: "dmxapi"
-      });
+      if (!resolvedPath) continue;
+      if (id !== "official" && resolvedPath === "/audio/speech") useRawResponse = true;
+      attempted = true;
+      try {
+        return await _doFetch({
+          cfg,
+          apiKey: keys[id],
+          path: resolvedPath,
+          method,
+          payload,
+          headers: {},
+          isFormData,
+          rawResponse: useRawResponse,
+          sse,
+          signal,
+          providerId: id
+        });
+      } catch (e) {
+        if (e.name === "AbortError") throw e;
+        lastError = e;
+        if (noFallback) throw e;
+      }
     }
-    throw new Error("\u7F3A\u5C11\u53EF\u7528\u7684 API Key \u6216\u7AEF\u9EDE\u8DEF\u5F91");
+    if (!attempted) throw new Error("\u7F3A\u5C11\u53EF\u7528\u7684 API Key \u6216\u7AEF\u9EDE\u8DEF\u5F91");
+    throw lastError;
   }
   async function streamSseHexAudio({ response, onProgress, fallbackFormat = "mp3", signal }) {
     if (!response.body || typeof response.body.getReader !== "function") {
@@ -2664,6 +2708,8 @@ In a familiar corner, a stranger gazes</textarea>
   function init() {
     const officialInput = document.getElementById("global-api-key");
     const dmxapiInput = document.getElementById("dmxapi-api-key");
+    const customUrlInput = document.getElementById("custom-api-base-url");
+    const customKeyInput = document.getElementById("custom-api-key");
     const clearBtn = document.getElementById("clear-api-key");
     if (officialInput) {
       const savedOfficial = localStorage.getItem("minimax_api_key");
@@ -2679,12 +2725,47 @@ In a familiar corner, a stranger gazes</textarea>
         localStorage.setItem("minimax_dmxapi_key", e.target.value);
       });
     }
+    if (customUrlInput) {
+      customUrlInput.value = localStorage.getItem("minimax_custom_base_url") || "";
+      customUrlInput.addEventListener("input", (e) => {
+        localStorage.setItem("minimax_custom_base_url", e.target.value);
+      });
+    }
+    if (customKeyInput) {
+      const savedCustom = localStorage.getItem("minimax_custom_api_key");
+      if (savedCustom) customKeyInput.value = savedCustom;
+      customKeyInput.addEventListener("input", (e) => {
+        localStorage.setItem("minimax_custom_api_key", e.target.value);
+      });
+    }
+    const orderSelects = [1, 2, 3].map((i) => document.getElementById("provider-order-" + i));
+    if (orderSelects.every(Boolean)) {
+      const order = getProviderOrder();
+      orderSelects.forEach((sel, i) => {
+        sel.innerHTML = Object.values(PROVIDERS).map((p) => `<option value="${p.id}">${p.name}</option>`).join("");
+        sel.value = order[i];
+        sel.dataset.prev = sel.value;
+        sel.addEventListener("change", () => {
+          const dup = orderSelects.find((s) => s !== sel && s.value === sel.value);
+          if (dup) {
+            dup.value = sel.dataset.prev;
+            dup.dataset.prev = dup.value;
+          }
+          sel.dataset.prev = sel.value;
+          localStorage.setItem("minimax_provider_order", orderSelects.map((s) => s.value).join(","));
+        });
+      });
+    }
     if (clearBtn) {
       clearBtn.addEventListener("click", () => {
         if (officialInput) officialInput.value = "";
         localStorage.removeItem("minimax_api_key");
         if (dmxapiInput) dmxapiInput.value = "";
         localStorage.removeItem("minimax_dmxapi_key");
+        if (customUrlInput) customUrlInput.value = "";
+        localStorage.removeItem("minimax_custom_base_url");
+        if (customKeyInput) customKeyInput.value = "";
+        localStorage.removeItem("minimax_custom_api_key");
       });
     }
     window.switchTab = switchTab;
@@ -3650,6 +3731,7 @@ In a familiar corner, a stranger gazes</textarea>
   var MODEL_KEY = "minimax_cantonese_model";
   var PROMPT_KEY = "minimax_cantonese_prompt";
   var THINKING_KEY = "minimax_cantonese_thinking";
+  var MODELS_CACHE_KEY = "minimax_cantonese_models_cache";
   var DICT_MAX = 500;
   function dictLoad() {
     try {
@@ -3851,8 +3933,9 @@ ${rows}`;
       return;
     }
     const dmxKey = localStorage.getItem("minimax_dmxapi_key");
-    if (!dmxKey) {
-      alert("\u8ACB\u5728\u8A2D\u5B9A\u9801\u586B\u5165 DMXAPI Key");
+    const customReady = localStorage.getItem("minimax_custom_api_key") && localStorage.getItem("minimax_custom_base_url");
+    if (!dmxKey && !customReady) {
+      alert("\u8ACB\u5728\u8A2D\u5B9A\u9801\u586B\u5165 DMXAPI Key \u6216\u81EA\u8A02 OpenAI \u76F8\u5BB9 API\uFF08Base URL + Key\uFF09");
       return;
     }
     const model = localStorage.getItem(MODEL_KEY) || "qwen3.5-flash";
@@ -4119,10 +4202,70 @@ ${text}` }
     reader.readAsArrayBuffer(file);
     input.value = "";
   };
+  function populateModelOptions(models) {
+    const modelSelect = document.getElementById("cantonese-model-select");
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    modelSelect.innerHTML = models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("") + '<option value="custom">\u81EA\u8A02\u6A21\u578B...</option>';
+  }
+  window.cantoneseFetchModels = async function() {
+    const btn = document.getElementById("cantonese-fetch-models-btn");
+    const customUrl = (localStorage.getItem("minimax_custom_base_url") || "").trim().replace(/\/+$/, "");
+    const customKey = localStorage.getItem("minimax_custom_api_key") || "";
+    const dmxKey = localStorage.getItem("minimax_dmxapi_key") || "";
+    let url, auth, isCustom = false;
+    if (customUrl && customKey) {
+      url = `${customUrl}/models`;
+      auth = `Bearer ${customKey}`;
+      isCustom = true;
+    } else if (dmxKey) {
+      url = "https://www.dmxapi.cn/v1/models";
+      auth = dmxKey;
+    } else {
+      alert("\u8ACB\u5148\u5728\u8A2D\u5B9A\u9801\u586B\u5165\u81EA\u8A02 OpenAI \u76F8\u5BB9 API\uFF08Base URL + Key\uFF09\u6216 DMXAPI Key");
+      return;
+    }
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "\u53D6\u5F97\u4E2D...";
+    try {
+      const res = isCustom ? await fetchCustomApi(url, { headers: { "Authorization": auth } }) : await fetch(url, { headers: { "Authorization": auth } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const models = (data.data || []).map((m) => m.id).filter(Boolean).sort();
+      if (!models.length) throw new Error("\u7AEF\u9EDE\u672A\u56DE\u50B3\u4EFB\u4F55\u6A21\u578B");
+      localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(models));
+      populateModelOptions(models);
+      const modelSelect = document.getElementById("cantonese-model-select");
+      const modelCustom = document.getElementById("cantonese-model-custom");
+      const saved = localStorage.getItem(MODEL_KEY) || "";
+      if (models.includes(saved)) {
+        modelSelect.value = saved;
+        modelCustom.style.display = "none";
+      } else {
+        modelSelect.value = "custom";
+        modelCustom.value = saved;
+        modelCustom.style.display = "block";
+      }
+      btn.textContent = `\u5DF2\u53D6\u5F97 ${models.length} \u500B`;
+      setTimeout(() => {
+        btn.textContent = origText;
+        btn.disabled = false;
+      }, 2e3);
+    } catch (e) {
+      alert("\u53D6\u5F97\u6A21\u578B\u5931\u6557\uFF1A" + e.message);
+      btn.textContent = origText;
+      btn.disabled = false;
+    }
+  };
   function init8() {
     const modelSelect = document.getElementById("cantonese-model-select");
     const modelCustom = document.getElementById("cantonese-model-custom");
     if (modelSelect && modelCustom) {
+      try {
+        const cached = JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || "null");
+        if (Array.isArray(cached) && cached.length) populateModelOptions(cached);
+      } catch {
+      }
       const savedModel = localStorage.getItem(MODEL_KEY) || "qwen3.5-flash";
       const predefined = [...modelSelect.options].map((o) => o.value);
       if (predefined.includes(savedModel)) {

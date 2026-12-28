@@ -129,14 +129,35 @@ export const PROVIDERS = {
         authPrefix: '',
         storageKey: 'minimax_dmxapi_key',
     },
+    custom: {
+        id: 'custom',
+        name: '自訂 OpenAI 相容',
+        baseUrl: '',
+        authPrefix: 'Bearer ',
+        storageKey: 'minimax_custom_api_key',
+    },
 };
+
+export function getCustomBaseUrl() {
+    return (localStorage.getItem('minimax_custom_base_url') || '').trim().replace(/\/+$/, '');
+}
+
+export function getProviderOrder() {
+    const all = ['official', 'dmxapi', 'custom'];
+    const saved = (localStorage.getItem('minimax_provider_order') || '')
+        .split(',').map(s => s.trim()).filter(id => all.includes(id));
+    for (const id of all) if (!saved.includes(id)) saved.push(id);
+    return saved;
+}
 
 export function getCurrentProvider() {
     return 'official';
 }
 
 export function getProviderConfig(id = 'official') {
-    return PROVIDERS[id] || PROVIDERS.official;
+    const cfg = PROVIDERS[id] || PROVIDERS.official;
+    if (cfg.id === 'custom') return { ...cfg, baseUrl: getCustomBaseUrl() };
+    return cfg;
 }
 
 export function getApiKey() {
@@ -145,6 +166,31 @@ export function getApiKey() {
 
 // ─── Internal fetch helper ──────────────────────────────────────────────────
 
+// Custom OpenAI-compat endpoints (e.g. local LLM servers) often lack CORS headers.
+// http(s) pages use the same-origin server proxy; file:// standalone tries direct
+// first, then falls back to the local dev server proxy (server.js default port).
+const CUSTOM_PROXY_FALLBACK = 'http://localhost:8080';
+
+export async function fetchCustomApi(targetUrl, { method = 'GET', headers = {}, body } = {}) {
+    const viaProxy = (base) => fetch(`${base}/api/custom-proxy`, {
+        method,
+        headers: { ...headers, 'X-Target-URL': targetUrl },
+        body,
+    });
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+        return viaProxy('');
+    }
+    try {
+        return await fetch(targetUrl, { method, headers, body });
+    } catch {
+        try {
+            return await viaProxy(CUSTOM_PROXY_FALLBACK);
+        } catch {
+            throw new Error('無法呼叫自訂 API（瀏覽器跨域限制）。請先執行 npm start 啟動本機代理（port 8080），或改用主應用頁面');
+        }
+    }
+}
+
 async function _doFetch({ cfg, apiKey, path, method, payload, headers, isFormData, rawResponse, sse, signal, providerId }) {
     const url = `${cfg.baseUrl}${path}`;
     const h = { ...headers };
@@ -152,12 +198,10 @@ async function _doFetch({ cfg, apiKey, path, method, payload, headers, isFormDat
     if (sse) { h['Accept'] = 'text/event-stream'; h['Cache-Control'] = 'no-cache'; }
     if (!isFormData) h['Content-Type'] = 'application/json';
 
-    const res = await fetch(url, {
-        method,
-        headers: h,
-        body: isFormData ? payload : (payload ? JSON.stringify(payload) : undefined),
-        signal,
-    });
+    const fetchBody = isFormData ? payload : (payload ? JSON.stringify(payload) : undefined);
+    const res = cfg.id === 'custom'
+        ? await fetchCustomApi(url, { method, headers: h, body: fetchBody })
+        : await fetch(url, { method, headers: h, body: fetchBody, signal });
 
     if (rawResponse) {
         if (!res.ok) {
@@ -181,7 +225,7 @@ async function _doFetch({ cfg, apiKey, path, method, payload, headers, isFormDat
     return { data, provider: providerId };
 }
 
-// ─── Public API: try official first, auto-fallback to dmxapi ────────────────
+// ─── Public API: try providers in user-configured order, auto-fallback ───────
 
 export async function callMinimax({
     officialPath,
@@ -194,58 +238,62 @@ export async function callMinimax({
     signal,
     noFallback = false,
 } = {}) {
-    const officialKey = localStorage.getItem('minimax_api_key') || '';
-    const dmxKey = localStorage.getItem('minimax_dmxapi_key') || '';
+    const keys = {
+        official: localStorage.getItem('minimax_api_key') || '',
+        dmxapi: localStorage.getItem('minimax_dmxapi_key') || '',
+        custom: localStorage.getItem('minimax_custom_api_key') || '',
+    };
+    const customBaseUrl = getCustomBaseUrl();
 
-    if (!officialKey && !dmxKey) throw new Error('缺少 API Key，請在設定頁填入');
+    if (!keys.official && !keys.dmxapi && !keys.custom) throw new Error('缺少 API Key，請在設定頁填入');
 
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+    let lastError = null;
+    let attempted = false;
 
-    // Try official first
-    if (officialKey && officialPath) {
-        try {
-            let payload = body;
-            let resolvedPath = officialPath;
-            if (transformBody) {
-                const t = transformBody(payload, 'official');
-                if (t && typeof t === 'object' && ('body' in t || 'path' in t)) {
-                    if ('body' in t) payload = t.body;
-                    if ('path' in t && t.path) resolvedPath = t.path;
-                } else { payload = t; }
-            }
-            return await _doFetch({
-                cfg: PROVIDERS.official, apiKey: officialKey,
-                path: resolvedPath, method, payload, headers: {}, isFormData,
-                rawResponse, sse, signal, providerId: 'official',
-            });
-        } catch (e) {
-            if (noFallback || !dmxKey || !dmxapiPath) throw e;
-        }
-    }
+    for (const id of getProviderOrder()) {
+        // official uses officialPath; dmxapi and custom share OpenAI-compat paths.
+        // Callers like TTS pass only transformBody, which resolves the path per provider.
+        const path = id === 'official' ? officialPath : dmxapiPath;
+        if (!keys[id]) continue;
+        if (id === 'official' && !path) continue;
+        if (id !== 'official' && !path && !transformBody) continue;
+        if (id === 'custom' && !customBaseUrl) continue;
+        // custom provider is LLM-only (Cantonese conversion), not TTS/music
+        if (id === 'custom' && path !== '/chat/completions') continue;
 
-    // Fallback to dmxapi
-    if (dmxKey && dmxapiPath) {
+        const cfg = id === 'custom' ? { ...PROVIDERS.custom, baseUrl: customBaseUrl } : PROVIDERS[id];
+
         let payload = body;
-        let resolvedPath = dmxapiPath;
-        let dmxRawResponse = rawResponse;
+        let resolvedPath = path;
+        let useRawResponse = rawResponse;
         if (transformBody) {
-            const t = transformBody(payload, 'dmxapi');
+            const t = transformBody(payload, id === 'official' ? 'official' : 'dmxapi');
             if (t && typeof t === 'object' && ('body' in t || 'path' in t)) {
                 if ('body' in t) payload = t.body;
                 if ('path' in t && t.path) resolvedPath = t.path;
             } else { payload = t; }
         }
-        // speech-2.6 on dmxapi returns binary audio
-        if (resolvedPath === '/audio/speech') dmxRawResponse = true;
+        if (!resolvedPath) continue;
+        // speech-2.6 OpenAI-compat /audio/speech returns binary audio
+        if (id !== 'official' && resolvedPath === '/audio/speech') useRawResponse = true;
 
-        return await _doFetch({
-            cfg: PROVIDERS.dmxapi, apiKey: dmxKey,
-            path: resolvedPath, method, payload, headers: {}, isFormData,
-            rawResponse: dmxRawResponse, sse, signal, providerId: 'dmxapi',
-        });
+        attempted = true;
+        try {
+            return await _doFetch({
+                cfg, apiKey: keys[id],
+                path: resolvedPath, method, payload, headers: {}, isFormData,
+                rawResponse: useRawResponse, sse, signal, providerId: id,
+            });
+        } catch (e) {
+            if (e.name === 'AbortError') throw e;
+            lastError = e;
+            if (noFallback) throw e;
+        }
     }
 
-    throw new Error('缺少可用的 API Key 或端點路徑');
+    if (!attempted) throw new Error('缺少可用的 API Key 或端點路徑');
+    throw lastError;
 }
 
 // dmxapi 只支援 speech-2.6 / speech-2.8（以及 music-2.5、minimax-clone-lastversion）。
@@ -448,6 +496,8 @@ export function updateCustomVoiceDatalists() {
 export function init() {
     const officialInput = document.getElementById('global-api-key');
     const dmxapiInput = document.getElementById('dmxapi-api-key');
+    const customUrlInput = document.getElementById('custom-api-base-url');
+    const customKeyInput = document.getElementById('custom-api-key');
     const clearBtn = document.getElementById('clear-api-key');
 
     if (officialInput) {
@@ -466,12 +516,49 @@ export function init() {
         });
     }
 
+    if (customUrlInput) {
+        customUrlInput.value = localStorage.getItem('minimax_custom_base_url') || '';
+        customUrlInput.addEventListener('input', (e) => {
+            localStorage.setItem('minimax_custom_base_url', e.target.value);
+        });
+    }
+
+    if (customKeyInput) {
+        const savedCustom = localStorage.getItem('minimax_custom_api_key');
+        if (savedCustom) customKeyInput.value = savedCustom;
+        customKeyInput.addEventListener('input', (e) => {
+            localStorage.setItem('minimax_custom_api_key', e.target.value);
+        });
+    }
+
+    // Provider priority order (three selects, swap on duplicate)
+    const orderSelects = [1, 2, 3].map(i => document.getElementById('provider-order-' + i));
+    if (orderSelects.every(Boolean)) {
+        const order = getProviderOrder();
+        orderSelects.forEach((sel, i) => {
+            sel.innerHTML = Object.values(PROVIDERS)
+                .map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+            sel.value = order[i];
+            sel.dataset.prev = sel.value;
+            sel.addEventListener('change', () => {
+                const dup = orderSelects.find(s => s !== sel && s.value === sel.value);
+                if (dup) { dup.value = sel.dataset.prev; dup.dataset.prev = dup.value; }
+                sel.dataset.prev = sel.value;
+                localStorage.setItem('minimax_provider_order', orderSelects.map(s => s.value).join(','));
+            });
+        });
+    }
+
     if (clearBtn) {
         clearBtn.addEventListener('click', () => {
             if (officialInput) officialInput.value = '';
             localStorage.removeItem('minimax_api_key');
             if (dmxapiInput) dmxapiInput.value = '';
             localStorage.removeItem('minimax_dmxapi_key');
+            if (customUrlInput) customUrlInput.value = '';
+            localStorage.removeItem('minimax_custom_base_url');
+            if (customKeyInput) customKeyInput.value = '';
+            localStorage.removeItem('minimax_custom_api_key');
         });
     }
 

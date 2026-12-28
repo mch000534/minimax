@@ -1,6 +1,6 @@
 // cantonese.js — Cantonese conversion and dictionary management module
 
-import { callMinimax } from './shared.js';
+import { callMinimax, fetchCustomApi } from './shared.js';
 
 // ─── Dictionary CRUD ─────────────────────────────────────────────────────────
 
@@ -8,6 +8,7 @@ const DICT_KEY = 'minimax_cantonese_dict';
 const MODEL_KEY = 'minimax_cantonese_model';
 const PROMPT_KEY = 'minimax_cantonese_prompt';
 const THINKING_KEY = 'minimax_cantonese_thinking';
+const MODELS_CACHE_KEY = 'minimax_cantonese_models_cache';
 const DICT_MAX = 500;
 
 function dictLoad() {
@@ -224,7 +225,8 @@ async function convertToCantonese() {
     if (!text) { alert('請先輸入文字'); return; }
 
     const dmxKey = localStorage.getItem('minimax_dmxapi_key');
-    if (!dmxKey) { alert('請在設定頁填入 DMXAPI Key'); return; }
+    const customReady = localStorage.getItem('minimax_custom_api_key') && localStorage.getItem('minimax_custom_base_url');
+    if (!dmxKey && !customReady) { alert('請在設定頁填入 DMXAPI Key 或自訂 OpenAI 相容 API（Base URL + Key）'); return; }
 
     const model = localStorage.getItem(MODEL_KEY) || 'qwen3.5-flash';
     const entries = dictLoad();
@@ -516,6 +518,70 @@ window.dictImportExcel = function (input) {
     input.value = '';
 };
 
+// ─── Fetch Models from OpenAI-compat endpoint ─────────────────────────────────
+
+function populateModelOptions(models) {
+    const modelSelect = document.getElementById('cantonese-model-select');
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    modelSelect.innerHTML = models.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('')
+        + '<option value="custom">自訂模型...</option>';
+}
+
+window.cantoneseFetchModels = async function() {
+    const btn = document.getElementById('cantonese-fetch-models-btn');
+    const customUrl = (localStorage.getItem('minimax_custom_base_url') || '').trim().replace(/\/+$/, '');
+    const customKey = localStorage.getItem('minimax_custom_api_key') || '';
+    const dmxKey = localStorage.getItem('minimax_dmxapi_key') || '';
+
+    let url, auth, isCustom = false;
+    if (customUrl && customKey) {
+        url = `${customUrl}/models`;
+        auth = `Bearer ${customKey}`;
+        isCustom = true;
+    } else if (dmxKey) {
+        url = 'https://www.dmxapi.cn/v1/models';
+        auth = dmxKey;
+    } else {
+        alert('請先在設定頁填入自訂 OpenAI 相容 API（Base URL + Key）或 DMXAPI Key');
+        return;
+    }
+
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '取得中...';
+    try {
+        const res = isCustom
+            ? await fetchCustomApi(url, { headers: { 'Authorization': auth } })
+            : await fetch(url, { headers: { 'Authorization': auth } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const models = (data.data || []).map(m => m.id).filter(Boolean).sort();
+        if (!models.length) throw new Error('端點未回傳任何模型');
+
+        localStorage.setItem(MODELS_CACHE_KEY, JSON.stringify(models));
+        populateModelOptions(models);
+
+        const modelSelect = document.getElementById('cantonese-model-select');
+        const modelCustom = document.getElementById('cantonese-model-custom');
+        const saved = localStorage.getItem(MODEL_KEY) || '';
+        if (models.includes(saved)) {
+            modelSelect.value = saved;
+            modelCustom.style.display = 'none';
+        } else {
+            modelSelect.value = 'custom';
+            modelCustom.value = saved;
+            modelCustom.style.display = 'block';
+        }
+
+        btn.textContent = `已取得 ${models.length} 個`;
+        setTimeout(() => { btn.textContent = origText; btn.disabled = false; }, 2000);
+    } catch (e) {
+        alert('取得模型失敗：' + e.message);
+        btn.textContent = origText;
+        btn.disabled = false;
+    }
+};
+
 // ─── Init ────────────────────────────────────────────────────────────────────
 
 export { callChatCompletion, getSystemPrompt };
@@ -524,6 +590,11 @@ export function init() {
     const modelCustom = document.getElementById('cantonese-model-custom');
 
     if (modelSelect && modelCustom) {
+        try {
+            const cached = JSON.parse(localStorage.getItem(MODELS_CACHE_KEY) || 'null');
+            if (Array.isArray(cached) && cached.length) populateModelOptions(cached);
+        } catch { /* ignore corrupt cache */ }
+
         const savedModel = localStorage.getItem(MODEL_KEY) || 'qwen3.5-flash';
         const predefined = [...modelSelect.options].map(o => o.value);
         if (predefined.includes(savedModel)) {

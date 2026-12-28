@@ -45,18 +45,18 @@ PORT=8080 npm start  # 指定埠號啟動
 
 ### 儲存
 
-- **localStorage**：API 金鑰（`minimax_api_key`、`minimax_dmxapi_key`）、粵語轉換設定（`minimax_cantonese_model`、`minimax_cantonese_prompt`、`minimax_cantonese_thinking`、`minimax_cantonese_dict`）
+- **localStorage**：API 金鑰（`minimax_api_key`、`minimax_dmxapi_key`、`minimax_custom_api_key`、`minimax_custom_base_url`）、來源優先順序（`minimax_provider_order`）、粵語轉換設定（`minimax_cantonese_model`、`minimax_cantonese_prompt`、`minimax_cantonese_thinking`、`minimax_cantonese_dict`、`minimax_cantonese_models_cache`）
 - **IndexedDB**：生成歷史（`minimax_history_db`，store: `history`）
 
 ### Provider 抽象
 
-`shared.js` 定義 `PROVIDERS` 物件，支援官方 MiniMax 和 DMXAPI 兩個來源。`callMinimax()` 預設先嘗試官方，失敗時自動切換 DMXAPI。
+`shared.js` 定義 `PROVIDERS` 物件，支援官方 MiniMax、DMXAPI、自訂 OpenAI 相容 API 三個來源。`callMinimax()` 按 `getProviderOrder()`（設定頁可手動排序，預設 official → dmxapi → custom）依序嘗試已填 Key 的來源，失敗時自動備援。自訂來源使用 Bearer 認證，僅用於 LLM 呼叫（`/chat/completions` 粵語轉換、`/models` 取得模型），不參與語音或音樂生成。自訂請求透過 `fetchCustomApi()` 路由：http(s) 頁面走同源 `/api/custom-proxy`；file:// 獨立版先直連，失敗則退回 `http://localhost:8080` 的代理（需 npm start）。
 
 | 功能 | 官方路徑 | DMXAPI 路徑 | 備註 |
 |------|----------|-------------|------|
 | TTS | `/t2a_v2` | `/audio/speech`（2.6）或 `/responses`（2.8） | 自動備援 |
 | 音樂 | — | `/responses` | DMXAPI only |
-| 粵語轉換 | — | `/chat/completions` | DMXAPI only |
+| 粵語轉換 | — | `/chat/completions` | DMXAPI 或自訂 OpenAI 相容 API |
 | 聲音複製 | `/files/upload` + `/voice_clone` | `/files/upload`（備援） | 建立聲音僅官方 |
 | 聲音設計 | `/voice_design` | — | 官方 only |
 | 聲音管理 | `/get_voice`、`/delete_voice` | — | 官方 only |
@@ -83,6 +83,7 @@ PORT=8080 npm start  # 指定埠號啟動
 | 取得聲音列表 | `/v1/get_voice` | POST |
 | 刪除聲音 | `/v1/delete_voice` | POST |
 | Chat Completions（粵語轉換） | `/v1/chat/completions`（DMXAPI） | POST |
+| 自訂 API 代理 | `/api/custom-proxy`（server.js） | ALL | 轉發 `X-Target-URL` 指定的目標，解決本地 LLM 端點的瀏覽器 CORS 限制 |
 
 官方端點使用 `Authorization: Bearer ${apiKey}`，DMXAPI 使用 `Authorization: ${apiKey}`（無 Bearer 前綴）。
 
