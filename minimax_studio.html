@@ -652,8 +652,11 @@
                     <div class="fixed-bottom-panel">
                         <div id="subtitle-merge-result" style="display: none; padding: 12px; background: var(--input-bg); border-radius: 8px; margin-bottom: 10px;">
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                <span style="color: var(--subtitle-accent); font-size: 13px;">已有生成音檔，可合併成時間軸對齊 WAV（空白處自動補靜音）</span>
-                                <button id="subtitle-merge-btn" class="tool-btn" onclick="subtitleMergeAndDownload()" style="font-size: 12px;">合併時間軸 WAV</button>
+                                <span style="color: var(--subtitle-accent); font-size: 13px;">已有生成音檔，可合併 WAV 或打包各段 ZIP</span>
+                                <div style="display: flex; gap: 8px;">
+                                    <button id="subtitle-merge-btn" class="tool-btn" onclick="subtitleMergeAndDownload()" style="font-size: 12px;">合併 WAV</button>
+                                    <button id="subtitle-zip-btn" class="tool-btn" onclick="subtitleDownloadZip()" style="font-size: 12px;">打包下載 ZIP</button>
+                                </div>
                             </div>
                             <div id="subtitle-merge-output" style="display: none; margin-top: 10px;">
                                 <p id="subtitle-merge-info" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;"></p>
@@ -714,6 +717,22 @@
                         </select>
                     </div>
 
+                    <div class="setting-item">
+                        <label class="input-group label">合併模式</label>
+                        <select id="subtitle-merge-mode">
+                            <option value="timeline" selected>時間軸對齊（照時間碼，超長可能重疊）</option>
+                            <option value="sequential">序列輸出（依序接續，不蓋到下一段）</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item" id="subtitle-gap-setting" style="display: none;">
+                        <label class="input-group label">段落間隔 (秒)<span style="color: var(--text-secondary); font-size: 11px; margin-left: 4px;">（序列輸出時使用）</span></label>
+                        <div class="range-container">
+                            <input type="range" id="subtitle-gap" min="0" max="2" step="0.1" value="0.5">
+                            <span class="range-value" id="subtitle-gap-val">0.5</span>
+                        </div>
+                    </div>
+
                     <div class="setting-item" style="display:flex; align-items:center; gap:10px;">
                         <label class="input-group label" style="margin:0;">音量均衡<span style="color: var(--text-secondary); font-size: 11px; margin-left: 4px;">（合併時統一各段音量）</span></label>
                         <label style="position:relative; display:inline-block; width:40px; height:22px; cursor:pointer;">
@@ -728,7 +747,7 @@
                     <div class="setting-item" style="background: rgba(12,166,120,0.08); border: 1px solid rgba(12,166,120,0.2); border-radius: 10px; padding: 12px;">
                         <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
                             💡 <strong style="color: var(--subtitle-accent);">提示</strong><br>
-                            語音照原速生成，超出時間窗會顯示 ⚠ 警告。合併 WAV 以第一段時間碼為 0 點對齊，可直接剪進影片。結果自動存入生成歷史。
+                            語音照原速生成，超出時間窗會顯示 ⚠ 警告。時間軸對齊可直接剪進影片；序列輸出則依序接續、不重疊。各段語音可打包 ZIP 下載。結果自動存入生成歷史。
                         </p>
                     </div>
 
@@ -1247,6 +1266,7 @@ In a familiar corner, a stranger gazes</textarea>
         </div>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
     <script type="module" src="js/app.js"></script>
 </body>
 

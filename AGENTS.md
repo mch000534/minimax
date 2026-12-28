@@ -35,7 +35,7 @@ PORT=8080 npm start  # 指定埠號啟動
 | `cantonese.js` | 粵語轉換（LLM 呼叫）、多音字詞典 CRUD、批次選取刪除、Excel 匯出/匯入、系統提示詞管理 |
 | `music.js` | 音樂生成（DMXAPI only） |
 | `dialog.js` | 對話合成（多角色 JSON）、粵語轉換（匯入 `cantonese.js` 的 `callChatCompletion` / `getSystemPrompt`） |
-| `subtitle.js` | 字幕配音（SRT 上傳/拖曳、按時間碼逐段生成、超長警告、時間軸對齊合併 WAV；匯入 `dialog.js` 的 `dialogVoiceOptions` / `normalizeAudioBuffer`） |
+| `subtitle.js` | 字幕配音（SRT 上傳/拖曳、按時間碼逐段生成、超長警告、時間軸對齊/序列合併 WAV、ZIP 打包下載；匯入 `dialog.js` 的 `dialogVoiceOptions` / `normalizeAudioBuffer`） |
 | `voice-clone.js` | 聲音複製（上傳/錄音） |
 | `voice-design.js` | 聲音設計（文字描述） |
 | `voice-management.js` | 聲音列表管理 |

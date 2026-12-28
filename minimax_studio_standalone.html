@@ -1648,8 +1648,11 @@
                     <div class="fixed-bottom-panel">
                         <div id="subtitle-merge-result" style="display: none; padding: 12px; background: var(--input-bg); border-radius: 8px; margin-bottom: 10px;">
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
-                                <span style="color: var(--subtitle-accent); font-size: 13px;">已有生成音檔，可合併成時間軸對齊 WAV（空白處自動補靜音）</span>
-                                <button id="subtitle-merge-btn" class="tool-btn" onclick="subtitleMergeAndDownload()" style="font-size: 12px;">合併時間軸 WAV</button>
+                                <span style="color: var(--subtitle-accent); font-size: 13px;">已有生成音檔，可合併 WAV 或打包各段 ZIP</span>
+                                <div style="display: flex; gap: 8px;">
+                                    <button id="subtitle-merge-btn" class="tool-btn" onclick="subtitleMergeAndDownload()" style="font-size: 12px;">合併 WAV</button>
+                                    <button id="subtitle-zip-btn" class="tool-btn" onclick="subtitleDownloadZip()" style="font-size: 12px;">打包下載 ZIP</button>
+                                </div>
                             </div>
                             <div id="subtitle-merge-output" style="display: none; margin-top: 10px;">
                                 <p id="subtitle-merge-info" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;"></p>
@@ -1710,6 +1713,22 @@
                         </select>
                     </div>
 
+                    <div class="setting-item">
+                        <label class="input-group label">合併模式</label>
+                        <select id="subtitle-merge-mode">
+                            <option value="timeline" selected>時間軸對齊（照時間碼，超長可能重疊）</option>
+                            <option value="sequential">序列輸出（依序接續，不蓋到下一段）</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-item" id="subtitle-gap-setting" style="display: none;">
+                        <label class="input-group label">段落間隔 (秒)<span style="color: var(--text-secondary); font-size: 11px; margin-left: 4px;">（序列輸出時使用）</span></label>
+                        <div class="range-container">
+                            <input type="range" id="subtitle-gap" min="0" max="2" step="0.1" value="0.5">
+                            <span class="range-value" id="subtitle-gap-val">0.5</span>
+                        </div>
+                    </div>
+
                     <div class="setting-item" style="display:flex; align-items:center; gap:10px;">
                         <label class="input-group label" style="margin:0;">音量均衡<span style="color: var(--text-secondary); font-size: 11px; margin-left: 4px;">（合併時統一各段音量）</span></label>
                         <label style="position:relative; display:inline-block; width:40px; height:22px; cursor:pointer;">
@@ -1724,7 +1743,7 @@
                     <div class="setting-item" style="background: rgba(12,166,120,0.08); border: 1px solid rgba(12,166,120,0.2); border-radius: 10px; padding: 12px;">
                         <p style="font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
                             💡 <strong style="color: var(--subtitle-accent);">提示</strong><br>
-                            語音照原速生成，超出時間窗會顯示 ⚠ 警告。合併 WAV 以第一段時間碼為 0 點對齊，可直接剪進影片。結果自動存入生成歷史。
+                            語音照原速生成，超出時間窗會顯示 ⚠ 警告。時間軸對齊可直接剪進影片；序列輸出則依序接續、不重疊。各段語音可打包 ZIP 下載。結果自動存入生成歷史。
                         </p>
                     </div>
 
@@ -2243,6 +2262,7 @@ In a familiar corner, a stranger gazes</textarea>
         </div>
     </div>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 (() => {
   // ../../../Users/barry/minimax/js/shared.js
@@ -5403,22 +5423,40 @@ ${dialogParsedData.dialogs[i].text}` }
         buffers[i] = buf;
       }
       const sr = audioCtx.sampleRate;
-      let totalSec = subtitleEntries[subtitleEntries.length - 1].end;
-      for (const i of idxs) {
-        totalSec = Math.max(totalSec, subtitleEntries[i].start + buffers[i].duration);
-      }
       const channels = Math.max(...idxs.map((i) => buffers[i].numberOfChannels));
-      const output = audioCtx.createBuffer(channels, Math.ceil(totalSec * sr), sr);
-      for (const i of idxs) {
-        const buf = buffers[i];
-        const offset = Math.round(subtitleEntries[i].start * sr);
-        for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-          const src = buf.getChannelData(ch);
-          const dst = output.getChannelData(ch);
-          for (let k = 0; k < src.length; k++) {
-            const pos = offset + k;
-            if (pos >= dst.length) break;
-            dst[pos] = Math.max(-1, Math.min(1, dst[pos] + src[k]));
+      const mode = document.getElementById("subtitle-merge-mode").value;
+      let output, totalSec;
+      if (mode === "sequential") {
+        const gap = parseFloat(document.getElementById("subtitle-gap").value) || 0;
+        const gapSamples = Math.floor(gap * sr);
+        const totalSamples = idxs.reduce((s, i) => s + buffers[i].length, 0) + gapSamples * (idxs.length - 1);
+        output = audioCtx.createBuffer(channels, totalSamples, sr);
+        let offset = 0;
+        for (const i of idxs) {
+          const buf = buffers[i];
+          for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+            output.copyToChannel(buf.getChannelData(ch), ch, offset);
+          }
+          offset += buf.length + gapSamples;
+        }
+        totalSec = totalSamples / sr;
+      } else {
+        totalSec = subtitleEntries[subtitleEntries.length - 1].end;
+        for (const i of idxs) {
+          totalSec = Math.max(totalSec, subtitleEntries[i].start + buffers[i].duration);
+        }
+        output = audioCtx.createBuffer(channels, Math.ceil(totalSec * sr), sr);
+        for (const i of idxs) {
+          const buf = buffers[i];
+          const offset = Math.round(subtitleEntries[i].start * sr);
+          for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+            const src = buf.getChannelData(ch);
+            const dst = output.getChannelData(ch);
+            for (let k = 0; k < src.length; k++) {
+              const pos = offset + k;
+              if (pos >= dst.length) break;
+              dst[pos] = Math.max(-1, Math.min(1, dst[pos] + src[k]));
+            }
           }
         }
       }
@@ -5430,12 +5468,14 @@ ${dialogParsedData.dialogs[i].text}` }
       player.src = subtitleMergedUrl;
       const dl = document.getElementById("subtitle-download-merged");
       dl.href = subtitleMergedUrl;
-      dl.download = `subtitle_timeline_${Date.now()}.wav`;
+      const filePrefix = mode === "sequential" ? "subtitle_sequential" : "subtitle_timeline";
+      dl.download = `${filePrefix}_${Date.now()}.wav`;
       const missing = subtitleEntries.length - idxs.length;
       const warnCount = idxs.filter((i) => overflowWarning(i)).length;
-      document.getElementById("subtitle-merge-info").textContent = `\u6642\u9593\u8EF8\u7E3D\u9577 ${totalSec.toFixed(2)}s\uFF5C\u5DF2\u5408\u4F75 ${idxs.length} \u6BB5` + (missing ? `\uFF5C${missing} \u6BB5\u672A\u751F\u6210\uFF08\u8A72\u8655\u975C\u97F3\uFF09` : "") + (warnCount ? `\uFF5C\u26A0 ${warnCount} \u6BB5\u8D85\u9577\uFF0C\u53EF\u80FD\u8207\u4E0B\u4E00\u6BB5\u91CD\u758A` : "");
+      const modeLabel = mode === "sequential" ? "\u5E8F\u5217\u8F38\u51FA" : "\u6642\u9593\u8EF8\u5C0D\u9F4A";
+      document.getElementById("subtitle-merge-info").textContent = `${modeLabel}\uFF5C\u7E3D\u9577 ${totalSec.toFixed(2)}s\uFF5C\u5DF2\u5408\u4F75 ${idxs.length} \u6BB5` + (missing ? `\uFF5C${missing} \u6BB5\u672A\u751F\u6210\uFF08\u7565\u904E\uFF09` : "") + (mode !== "sequential" && warnCount ? `\uFF5C\u26A0 ${warnCount} \u6BB5\u8D85\u9577\uFF0C\u53EF\u80FD\u8207\u4E0B\u4E00\u6BB5\u91CD\u758A` : "");
       document.getElementById("subtitle-merge-output").style.display = "block";
-      await historySave("subtitle", `\u5B57\u5E55\u6642\u9593\u8EF8\u5408\u4F75 (${idxs.length} \u6BB5, ${totalSec.toFixed(1)}s)`, mergedBlob, dl.download);
+      await historySave("subtitle", `\u5B57\u5E55${modeLabel}\u5408\u4F75 (${idxs.length} \u6BB5, ${totalSec.toFixed(1)}s)`, mergedBlob, dl.download);
       const a = document.createElement("a");
       a.href = subtitleMergedUrl;
       a.download = dl.download;
@@ -5444,7 +5484,42 @@ ${dialogParsedData.dialogs[i].text}` }
       alert("\u5408\u4F75\u5931\u6557\uFF1A" + e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "\u5408\u4F75\u6642\u9593\u8EF8 WAV";
+      btn.textContent = "\u5408\u4F75 WAV";
+    }
+  };
+  window.subtitleDownloadZip = async function() {
+    const idxs = subtitleEntries.map((_, i) => i).filter((i) => subtitleAudios[i]);
+    if (!idxs.length) {
+      alert("\u6C92\u6709\u5DF2\u751F\u6210\u7684\u97F3\u6A94\uFF0C\u8ACB\u5148\u751F\u6210\u8A9E\u97F3");
+      return;
+    }
+    if (typeof JSZip === "undefined") {
+      alert("JSZip \u5C1A\u672A\u8F09\u5165\uFF0C\u8ACB\u78BA\u8A8D\u7DB2\u8DEF\u9023\u7DDA\u5F8C\u91CD\u65B0\u6574\u7406");
+      return;
+    }
+    const btn = document.getElementById("subtitle-zip-btn");
+    btn.disabled = true;
+    btn.textContent = "\u6253\u5305\u4E2D...";
+    try {
+      const zip = new JSZip();
+      for (const i of idxs) {
+        const name = `subtitle_${String(i + 1).padStart(3, "0")}.${subtitleAudios[i].format}`;
+        zip.file(name, subtitleAudios[i].blob);
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const filename = `subtitle_segments_${Date.now()}.zip`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      await historySave("subtitle", `\u5B57\u5E55\u8A9E\u97F3\u6253\u5305 (${idxs.length} \u6BB5)`, blob, filename);
+    } catch (e) {
+      alert("\u6253\u5305\u5931\u6557\uFF1A" + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "\u6253\u5305\u4E0B\u8F09 ZIP";
     }
   };
   window.subtitleLoadSample = function() {
@@ -5502,6 +5577,17 @@ ${dialogParsedData.dialogs[i].text}` }
       speedVal.textContent = speedEl.value;
     });
     speedVal.textContent = speedEl.value;
+    const modeSel = document.getElementById("subtitle-merge-mode");
+    const gapSetting = document.getElementById("subtitle-gap-setting");
+    modeSel.addEventListener("change", () => {
+      gapSetting.style.display = modeSel.value === "sequential" ? "block" : "none";
+    });
+    const gapEl = document.getElementById("subtitle-gap");
+    const gapVal = document.getElementById("subtitle-gap-val");
+    gapEl.addEventListener("input", () => {
+      gapVal.textContent = gapEl.value;
+    });
+    gapVal.textContent = gapEl.value;
     const norm = document.getElementById("subtitle-normalize");
     const track = document.getElementById("subtitle-normalize-track");
     const thumb = document.getElementById("subtitle-normalize-thumb");

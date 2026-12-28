@@ -325,24 +325,45 @@ window.subtitleMergeAndDownload = async function() {
         }
 
         const sr = audioCtx.sampleRate;
-        let totalSec = subtitleEntries[subtitleEntries.length - 1].end;
-        for (const i of idxs) {
-            totalSec = Math.max(totalSec, subtitleEntries[i].start + buffers[i].duration);
-        }
         const channels = Math.max(...idxs.map(i => buffers[i].numberOfChannels));
-        const output = audioCtx.createBuffer(channels, Math.ceil(totalSec * sr), sr);
+        const mode = document.getElementById('subtitle-merge-mode').value;
+        let output, totalSec;
 
-        // Additive mix so overlapping segments don't overwrite each other
-        for (const i of idxs) {
-            const buf = buffers[i];
-            const offset = Math.round(subtitleEntries[i].start * sr);
-            for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-                const src = buf.getChannelData(ch);
-                const dst = output.getChannelData(ch);
-                for (let k = 0; k < src.length; k++) {
-                    const pos = offset + k;
-                    if (pos >= dst.length) break;
-                    dst[pos] = Math.max(-1, Math.min(1, dst[pos] + src[k]));
+        if (mode === 'sequential') {
+            // Sequential: concatenate in order with gaps, never overlapping
+            const gap = parseFloat(document.getElementById('subtitle-gap').value) || 0;
+            const gapSamples = Math.floor(gap * sr);
+            const totalSamples = idxs.reduce((s, i) => s + buffers[i].length, 0) + gapSamples * (idxs.length - 1);
+            output = audioCtx.createBuffer(channels, totalSamples, sr);
+            let offset = 0;
+            for (const i of idxs) {
+                const buf = buffers[i];
+                for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+                    output.copyToChannel(buf.getChannelData(ch), ch, offset);
+                }
+                offset += buf.length + gapSamples;
+            }
+            totalSec = totalSamples / sr;
+        } else {
+            // Timeline: place each segment at its start timecode
+            totalSec = subtitleEntries[subtitleEntries.length - 1].end;
+            for (const i of idxs) {
+                totalSec = Math.max(totalSec, subtitleEntries[i].start + buffers[i].duration);
+            }
+            output = audioCtx.createBuffer(channels, Math.ceil(totalSec * sr), sr);
+
+            // Additive mix so overlapping segments don't overwrite each other
+            for (const i of idxs) {
+                const buf = buffers[i];
+                const offset = Math.round(subtitleEntries[i].start * sr);
+                for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+                    const src = buf.getChannelData(ch);
+                    const dst = output.getChannelData(ch);
+                    for (let k = 0; k < src.length; k++) {
+                        const pos = offset + k;
+                        if (pos >= dst.length) break;
+                        dst[pos] = Math.max(-1, Math.min(1, dst[pos] + src[k]));
+                    }
                 }
             }
         }
@@ -356,17 +377,19 @@ window.subtitleMergeAndDownload = async function() {
         player.src = subtitleMergedUrl;
         const dl = document.getElementById('subtitle-download-merged');
         dl.href = subtitleMergedUrl;
-        dl.download = `subtitle_timeline_${Date.now()}.wav`;
+        const filePrefix = mode === 'sequential' ? 'subtitle_sequential' : 'subtitle_timeline';
+        dl.download = `${filePrefix}_${Date.now()}.wav`;
 
         const missing = subtitleEntries.length - idxs.length;
         const warnCount = idxs.filter(i => overflowWarning(i)).length;
+        const modeLabel = mode === 'sequential' ? '序列輸出' : '時間軸對齊';
         document.getElementById('subtitle-merge-info').textContent =
-            `時間軸總長 ${totalSec.toFixed(2)}s｜已合併 ${idxs.length} 段` +
-            (missing ? `｜${missing} 段未生成（該處靜音）` : '') +
-            (warnCount ? `｜⚠ ${warnCount} 段超長，可能與下一段重疊` : '');
+            `${modeLabel}｜總長 ${totalSec.toFixed(2)}s｜已合併 ${idxs.length} 段` +
+            (missing ? `｜${missing} 段未生成（略過）` : '') +
+            (mode !== 'sequential' && warnCount ? `｜⚠ ${warnCount} 段超長，可能與下一段重疊` : '');
         document.getElementById('subtitle-merge-output').style.display = 'block';
 
-        await historySave('subtitle', `字幕時間軸合併 (${idxs.length} 段, ${totalSec.toFixed(1)}s)`, mergedBlob, dl.download);
+        await historySave('subtitle', `字幕${modeLabel}合併 (${idxs.length} 段, ${totalSec.toFixed(1)}s)`, mergedBlob, dl.download);
 
         const a = document.createElement('a');
         a.href = subtitleMergedUrl;
@@ -376,7 +399,41 @@ window.subtitleMergeAndDownload = async function() {
         alert('合併失敗：' + e.message);
     } finally {
         btn.disabled = false;
-        btn.textContent = '合併時間軸 WAV';
+        btn.textContent = '合併 WAV';
+    }
+};
+
+// ─── ZIP Download ──────────────────────────────────────────────────────────────
+
+window.subtitleDownloadZip = async function() {
+    const idxs = subtitleEntries.map((_, i) => i).filter(i => subtitleAudios[i]);
+    if (!idxs.length) { alert('沒有已生成的音檔，請先生成語音'); return; }
+    if (typeof JSZip === 'undefined') { alert('JSZip 尚未載入，請確認網路連線後重新整理'); return; }
+
+    const btn = document.getElementById('subtitle-zip-btn');
+    btn.disabled = true;
+    btn.textContent = '打包中...';
+
+    try {
+        const zip = new JSZip();
+        for (const i of idxs) {
+            const name = `subtitle_${String(i + 1).padStart(3, '0')}.${subtitleAudios[i].format}`;
+            zip.file(name, subtitleAudios[i].blob);
+        }
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const filename = `subtitle_segments_${Date.now()}.zip`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+        await historySave('subtitle', `字幕語音打包 (${idxs.length} 段)`, blob, filename);
+    } catch (e) {
+        alert('打包失敗：' + e.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '打包下載 ZIP';
     }
 };
 
@@ -442,6 +499,17 @@ export function init() {
     const speedVal = document.getElementById('subtitle-speed-val');
     speedEl.addEventListener('input', () => { speedVal.textContent = speedEl.value; });
     speedVal.textContent = speedEl.value;
+
+    // Merge mode: gap setting only applies to sequential output
+    const modeSel = document.getElementById('subtitle-merge-mode');
+    const gapSetting = document.getElementById('subtitle-gap-setting');
+    modeSel.addEventListener('change', () => {
+        gapSetting.style.display = modeSel.value === 'sequential' ? 'block' : 'none';
+    });
+    const gapEl = document.getElementById('subtitle-gap');
+    const gapVal = document.getElementById('subtitle-gap-val');
+    gapEl.addEventListener('input', () => { gapVal.textContent = gapEl.value; });
+    gapVal.textContent = gapEl.value;
 
     // Normalize toggle
     const norm = document.getElementById('subtitle-normalize');
