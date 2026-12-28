@@ -2437,6 +2437,9 @@ In a familiar corner, a stranger gazes</textarea>
   }
   var CUSTOM_PROXY_FALLBACK = "http://localhost:8080";
   async function fetchCustomApi(targetUrl, { method = "GET", headers = {}, body } = {}) {
+    if (location.hostname.endsWith("github.io")) {
+      throw new Error("GitHub Pages \u7DDA\u4E0A\u7248\u7121\u6CD5\u547C\u53EB\u81EA\u8A02\uFF0F\u672C\u5730 LLM \u7AEF\u9EDE\uFF08\u7121\u4F3A\u670D\u5668\u4EE3\u7406\uFF0C\u4E14 https \u9801\u9762\u7981\u6B62\u672C\u5730 http\uFF09\u3002\u8ACB\u6539\u7528\u672C\u6A5F\u7248\uFF1Anpm start \u5F8C\u958B\u4E3B\u61C9\u7528\uFF0C\u6216\u76F4\u63A5\u958B\u555F docs/index.html");
+    }
     const viaProxy = (base) => fetch(`${base}/api/custom-proxy`, {
       method,
       headers: { ...headers, "X-Target-URL": targetUrl },

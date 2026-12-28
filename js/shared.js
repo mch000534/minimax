@@ -172,6 +172,9 @@ export function getApiKey() {
 const CUSTOM_PROXY_FALLBACK = 'http://localhost:8080';
 
 export async function fetchCustomApi(targetUrl, { method = 'GET', headers = {}, body } = {}) {
+    if (location.hostname.endsWith('github.io')) {
+        throw new Error('GitHub Pages 線上版無法呼叫自訂／本地 LLM 端點（無伺服器代理，且 https 頁面禁止本地 http）。請改用本機版：npm start 後開主應用，或直接開啟 docs/index.html');
+    }
     const viaProxy = (base) => fetch(`${base}/api/custom-proxy`, {
         method,
         headers: { ...headers, 'X-Target-URL': targetUrl },
