@@ -39,7 +39,7 @@ PORT=8080 npm start  # 指定埠號啟動
 | `voice-clone.js` | 聲音複製（上傳/錄音） |
 | `voice-design.js` | 聲音設計（文字描述） |
 | `voice-management.js` | 聲音列表管理 |
-| `history.js` | IndexedDB 生成歷史 |
+| `history.js` | IndexedDB 生成歷史（類型分類篩選、關鍵字搜尋、多選/全選、批量刪除、批量 ZIP 下載） |
 
 **初始化順序**（`app.js`）：shared → history → cantonese → tts → music → voice-clone → voice-design → voice-management → dialog → subtitle
 
